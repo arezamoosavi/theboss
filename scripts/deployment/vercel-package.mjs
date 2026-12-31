@@ -11,7 +11,12 @@ const config = {
   routes: [
     // Carry the Vite deployment's headers into the Build Output API configuration.
     ...readJson('vercel.json').headers.map(({ source, headers }) => {
-      const src = { '/(.*)': '^/.*$', '/sw.js': '^/sw[.]js$' }[source]
+      const src = {
+        '/(.*)': '^/.*$',
+        '/': '^/$',
+        '/index.html': '^/index[.]html$',
+        '/sw.js': '^/sw[.]js$',
+      }[source]
       ok(src, 'Missing prebuilt header route for ' + source)
       return {
         src,
@@ -85,7 +90,8 @@ function inventory(dir) {
       ok(worker.includes(JSON.stringify('/' + name)), 'Missing from offline cache: ' + name)
   }
   const html = readFileSync(join(dir, 'index.html'), 'utf8')
-  ok(/name="daymark-release" content="[a-f0-9-]{36}"/.test(html), 'Missing release identifier')
+  const release = html.match(/name="daymark-release" content="([a-f0-9]{16})"/)?.[1]
+  ok(release && worker.includes('"RELEASE":"' + release + '"'), 'HTML and worker must share a build ID')
   for (const ext of ['js', 'css']) {
     ok(
       files.some(

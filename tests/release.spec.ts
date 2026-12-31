@@ -19,47 +19,44 @@ async function seed(page: Page, raw: string) {
   await page.goto('/')
 }
 
+const build = readFileSync('dist/index.html', 'utf8').match(
+  /name="daymark-release" content="([^"]+)"/,
+)![1]
+const priorBuild = '0000000000000000'
+function releaseServer(browserName: string, old: boolean, previous?: string) {
+  const port = browserName === 'webkit' ? 43875 : 43874
+  return preview({
+    build: { outDir: old && previous ? previous : 'dist' },
+    preview: { host: '127.0.0.1', port, strictPort: true },
+    plugins: [
+      {
+        name: 'prior-worker',
+        configurePreviewServer(server) {
+          if (!old || previous) return
+          const html = readFileSync('dist/index.html', 'utf8').replace(build, priorBuild)
+          const worker = readFileSync('dist/sw.js', 'utf8').replaceAll(build, priorBuild)
+          server.middlewares.use((req, res, next) => {
+            if (!['/', '/index.html', '/sw.js'].includes(req.url!)) return next()
+            const script = req.url === '/sw.js'
+            res.setHeader('Content-Type', script ? 'text/javascript' : 'text/html')
+            res.setHeader('Cache-Control', 'no-store')
+            res.end(script ? worker : html)
+          })
+        },
+      },
+    ],
+  })
+}
+
 // Optionally test an actual earlier dist. Without it, start with a distinct worker
 // cache generation and use the frozen legacy fixture in the test below.
 test('a production worker upgrade preserves edited weekly and single-date tasks', async ({
   page,
-  context,
   browserName,
 }) => {
   test.setTimeout(45000)
-  const port = browserName === 'webkit' ? 43875 : 43874
   const previous = process.env.DAYMARK_PREVIOUS_BUILD
-  const serve = (old: boolean) =>
-    preview({
-      build: { outDir: old && previous ? previous : 'dist' },
-      preview: { host: '127.0.0.1', port, strictPort: true },
-      plugins:
-        old && !previous
-          ? [
-              {
-                name: 'prior-worker',
-                configurePreviewServer(server) {
-                  const html = readFileSync('dist/index.html', 'utf8').replace(
-                    /name="daymark-release" content="[^"]+"/,
-                    'name="daymark-release" content="prior"',
-                  )
-                  server.middlewares.use((req, res, next) => {
-                    if (req.url !== '/' && req.url !== '/index.html') return next()
-                    res.setHeader('Content-Type', 'text/html')
-                    res.setHeader('Cache-Control', 'no-store')
-                    res.end(html)
-                  })
-                  server.middlewares.use('/sw.js', (_req, res) => {
-                    res.setHeader('Content-Type', 'text/javascript')
-                    res.end(
-                      readFileSync('dist/sw.js', 'utf8').replace('daymark-core-', 'daymark-prior-'),
-                    )
-                  })
-                },
-              },
-            ]
-          : [],
-    })
+  const serve = (old: boolean) => releaseServer(browserName, old, previous)
   let server = await serve(true)
   const url = server.resolvedUrls!.local[0]
   try {
@@ -67,7 +64,7 @@ test('a production worker upgrade preserves edited weekly and single-date tasks'
     await page.goto(url)
     await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
     const oldKeys = await page.evaluate(() => caches.keys())
-    const oldCore = oldKeys.find((k) => k.startsWith('daymark-core-') || k.startsWith('daymark-prior-'))
+    const oldCore = oldKeys.find((k) => k.startsWith('daymark-core-'))
     expect(oldCore).toBeTruthy()
     await button(page, 'Routines').click()
     await page.locator('.block-main').first().click()
@@ -97,31 +94,75 @@ test('a production worker upgrade preserves edited weekly and single-date tasks'
     await page.evaluate(async () => {
       await (await navigator.serviceWorker.ready).update()
     })
-    await expect
-      .poll(() =>
-        page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.waiting?.state),
-      )
-      .toBe('installed')
-    await page.close()
-    const next = await context.newPage()
-    await setTime(next)
-    await next.goto(url)
-    await expect.poll(() => next.evaluate(() => caches.keys())).not.toContain(oldCore)
-    const response = await next.reload()
+    // Do not close this tab to unblock a waiting worker. Older clients need
+    // one refresh once the new worker has taken control.
+    if (!previous)
+      await expect(page.locator('meta[name=daymark-release]')).toHaveAttribute('content', build)
+    await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain(oldCore)
+    const response = await page.reload()
     expect(response?.fromServiceWorker()).toBe(true)
-    const build = readFileSync('dist/index.html', 'utf8').match(
-      /name="daymark-release" content="([^"]+)"/,
-    )![1]
-    await expect(next.locator('meta[name=daymark-release]')).toHaveAttribute('content', build)
-    await button(next, 'Week').click()
-    await expect(button(next, 'Undo completion of Breakfast with a friend')).toBeVisible()
-    await button(next, 'Routines').click()
-    await expect(next.locator('.block-main').first()).toContainText('Outside before email')
-    const after = await fullPlan(next)
-    const snapshot = await next.evaluate(() => localStorage.getItem('daymark-before-update'))
+    await expect(page.locator('meta[name=daymark-release]')).toHaveAttribute('content', build)
+    await button(page, 'Week').click()
+    await expect(button(page, 'Undo completion of Breakfast with a friend')).toBeVisible()
+    await button(page, 'Routines').click()
+    await expect(page.locator('.block-main').first()).toContainText('Outside before email')
+    const after = await fullPlan(page)
+    const snapshot = await page.evaluate(() => localStorage.getItem('daymark-before-update'))
     expect(JSON.parse(snapshot!)).toEqual(before)
     for (const field of ['prefs', 'routine', 'dates', 'hours', 'windows', 'done', 'sound'])
       expect(after[field]).toEqual(before[field])
+  } finally {
+    await server.close()
+  }
+})
+
+test('an online refresh gets the new HTML on the first request with the previous worker active', async ({
+  page,
+  browserName,
+}) => {
+  let server = await releaseServer(browserName, true)
+  try {
+    await page.goto(server.resolvedUrls!.local[0])
+    await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
+    await expect(page.locator('meta[name=daymark-release]')).toHaveAttribute('content', priorBuild)
+    await server.close()
+    server = await releaseServer(browserName, false)
+    const response = await page.reload()
+    expect(response?.fromServiceWorker()).toBe(true)
+    expect(await response?.text()).toContain('name="daymark-release" content="' + build + '"')
+    await expect(page.locator('meta[name=daymark-release]')).toHaveAttribute('content', build)
+  } finally {
+    await server.close()
+  }
+})
+
+test('reconnecting updates an open app only after an in-progress edit is saved', async ({
+  page,
+  browserName,
+}) => {
+  let server = await releaseServer(browserName, true)
+  try {
+    await setTime(page)
+    await page.goto(server.resolvedUrls!.local[0])
+    await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
+    await button(page, 'Routines').click()
+    await page.locator('.block-main').first().click()
+    const title = page.getByLabel('Title', { exact: true })
+    await title.fill('Draft during release')
+    await server.close()
+    server = await releaseServer(browserName, false)
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await expect
+      .poll(() => page.evaluate(() => caches.keys()))
+      .not.toContain('daymark-core-' + priorBuild)
+    await expect(title).toHaveValue('Draft during release')
+    await expect(page.locator('meta[name=daymark-release]')).toHaveAttribute('content', priorBuild)
+    await button(page, 'Save changes').click()
+    await expect(page.locator('meta[name=daymark-release]')).toHaveAttribute('content', build)
+    await button(page, 'Routines').click()
+    await expect(page.locator('.block-main').first()).toContainText('Draft during release')
+    await button(page, 'Settings').click()
+    await expect(page.getByText('Build ' + build)).toBeVisible()
   } finally {
     await server.close()
   }

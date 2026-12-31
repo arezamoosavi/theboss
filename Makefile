@@ -1,11 +1,12 @@
-VERCEL_STAGE := artifacts/vercel-app
+override VERCEL_STAGE := artifacts/vercel-app
+PRODUCTION_DOMAIN ?= theboss-xi.vercel.app
 LOCAL_URL := http://127.0.0.1:43169
 
 .PHONY: help local run build deploy add-vercel-secret
 
 help:
 	@printf '%s\n' \
-	  'make local              Run at $(LOCAL_URL) (also make run or make local run)' \
+	  'make local              Build and run the Vercel package at $(LOCAL_URL) (also make run or make local run)' \
 	  'make build              Build, stage and verify the prebuilt Vercel package locally' \
 	  'make deploy             Rebuild, verify and deploy to Vercel production' \
 	  'make add-vercel-secret  Prompt for a production secret (OVERWRITE=1 to replace)'
@@ -13,15 +14,15 @@ help:
 run: local
 	@:
 
-local:
-	@if curl --noproxy '*' -fsI --max-time 1 "$(LOCAL_URL)/" | grep -qi '^X-Daymark-Dev: 1'; then \
-	  printf '%s\n' 'Daymark is already running at $(LOCAL_URL)/'; \
+local: build
+	@if curl --noproxy '*' -fsI --max-time 1 "$(LOCAL_URL)/" | grep -qi '^X-Daymark-Preview: 1'; then \
+	  printf '%s\n' 'Daymark rebuilt. Refresh $(LOCAL_URL)/'; \
 	else \
-	  test -d node_modules || npm ci || exit 1; \
-	  exec npm run dev; \
+	  exec npm run preview -- --port 43169 --outDir "$(VERCEL_STAGE)/.vercel/output/static"; \
 	fi
 
 build:
+	@test -d node_modules || npm ci
 	npm run build
 	npm run package:vercel
 	npm run verify:vercel
@@ -31,7 +32,11 @@ deploy: build
 	@if [ ! -f "$(VERCEL_STAGE)/.vercel/project.json" ]; then \
 	  vercel link --cwd "$(VERCEL_STAGE)"; \
 	fi
-	vercel deploy --prebuilt --prod --cwd "$(VERCEL_STAGE)"
+	@npm run verify:vercel
+	@set -e; \
+	  deployment=$$(vercel deploy --prebuilt --prod --cwd "$(VERCEL_STAGE)"); \
+	  printf 'Uploaded %s\n' "$$deployment"; \
+	  node scripts/deployment/check-release.mjs "$(VERCEL_STAGE)" "$$deployment" "$(PRODUCTION_DOMAIN)"
 
 add-vercel-secret:
 	@mkdir -p "$(VERCEL_STAGE)"

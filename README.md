@@ -23,16 +23,11 @@ npm ci
 make local
 ```
 
-Open [Daymark on port 43169](http://127.0.0.1:43169/). `make local`, `make run` and `make local run` all start one development server. If Daymark is already running there, the command prints the address and exits. If a different app owns the port, startup fails and leaves that app alone. A first run installs the locked dependencies if `node_modules` is missing.
+Open [Daymark on port 43169](http://127.0.0.1:43169/). `make local`, `make run` and `make local run` build and serve the same verified static package used by `make deploy`, including offline updates. Run the command again after a source change to rebuild. A running Daymark preview will pick up the replacement files. If a different app owns the port, startup fails and leaves that app alone. A first run installs the locked dependencies if `node_modules` is missing.
 
-The [production preview on port 49387](http://127.0.0.1:49387/) includes the offline worker. It can run alongside development.
+For live source editing, run `npm run dev` on [port 45819](http://127.0.0.1:45819/). This development server disables the offline worker. `npm run preview` serves the last local `dist` build on [port 49387](http://127.0.0.1:49387/).
 
-```sh
-make build
-npm run preview
-```
-
-Each port has its own browser storage. If you used the old preview on 43169, the development server retires its worker without deleting your plan. Close old tabs and reopen the address if you see the previous version. To copy a plan between addresses, use **Settings → Back up** at the original address and **Restore** at the new one. Vercel provides a [public HTTPS domain](https://vercel.com/docs/domains/working-with-domains/deploying-and-redirecting). The dedicated ports only apply locally.
+Localhost and Vercel each keep their own saved plan, including activities, settings and completed tasks. Compare **Build** at the bottom of **Settings** to check the app version. To copy a plan between addresses, use **Settings → Back up** at the original address and **Restore** at the new one. Save a backup there first if you already have edits.
 
 ## Publish to Vercel
 
@@ -42,9 +37,11 @@ Install the test browsers once with `npx playwright install chromium webkit` on 
 make deploy
 ```
 
-`make deploy` runs `make build` first. It runs the unit tests including compatibility with saved plans, builds the app locally, stages static files and routes under `artifacts/vercel-app/.vercel/output`, and verifies the staged files against `dist`. It then runs `npm run test:release` in Chromium and iPhone-sized WebKit. A failed check stops the command before Vercel runs. On the first deployment, choose the intended Vercel account and project when prompted. Rebuilds preserve that link. The CLI uploads the [prebuilt output](https://vercel.com/docs/cli/deploy#prebuilt) to production. Run `make build` and `npm run test:release` for the same checks without publishing.
+`make deploy` runs `make build` first. It checks compatibility with saved plans, builds the app locally, stages static files and routes under `artifacts/vercel-app/.vercel/output`, and verifies the staged files against `dist`. It then runs `npm run test:release` in Chromium and iPhone-sized WebKit. Run those two steps separately to test without publishing.
 
-Use the stable HTTPS production address on iPhone. A new hostname, browser profile or separate Home Screen installation may have its own storage. Export a backup before moving. Start the installed app online once, then verify a reload in Airplane Mode. Close old tabs and reopen after a new deployment to activate the updated worker.
+On the first deployment, choose the intended Vercel account and project when prompted. Rebuilds preserve that link. The CLI uploads the [prebuilt output](https://vercel.com/docs/cli/deploy#prebuilt) to production. The command then checks that [theboss-xi.vercel.app](https://theboss-xi.vercel.app/) points to this deployment and compares the [uploaded files](https://vercel.com/docs/rest-api/deployments/list-deployment-files) against the local package. A verification failure after upload means the deployment may already be live. For a different project, override the expected hostname with `make deploy PRODUCTION_DOMAIN=example.vercel.app`.
+
+Use the same production address and Home Screen icon each time. **The first time you upgrade from the older cache**, open Daymark online, give it a few seconds to download the update, then reload or reopen the installed app once. Keep your site data. After this upgrade, Daymark checks for updates on return, reconnection and every five minutes while visible. Automatic reload waits for you to finish editing and stop any timer or audio. A normal online reload fetches current HTML. Offline launches use the last fully downloaded app.
 
 ### Optional production secrets
 

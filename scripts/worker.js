@@ -1,8 +1,17 @@
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(FILES.map((url) => new Request(url, { cache: 'reload' })))),
+    (async () => {
+      const cache = await caches.open(CACHE)
+      await cache.addAll(FILES.map((url) => new Request(url, { cache: 'reload', redirect: 'error' })))
+      // A rollout can switch versions while the shell is downloading. Only
+      // take control once this worker's complete build is available offline.
+      const html = await (await cache.match('/index.html')).text()
+      if (!html.includes('name="daymark-release" content="' + RELEASE + '"')) {
+        await caches.delete(CACHE)
+        throw Error('Daymark build changed during installation')
+      }
+      await self.skipWaiting()
+    })(),
   )
 })
 self.addEventListener('activate', (event) => {
@@ -57,6 +66,10 @@ async function prepare() {
   await Promise.all([next(), next(), next()])
 }
 self.addEventListener('message', (event) => {
+  if (event.data === 'get-release') {
+    event.source?.postMessage({ type: 'daymark-release', release: RELEASE })
+    return
+  }
   if (event.data !== 'prepare-audio') return
   event.waitUntil(
     (async () => {
@@ -78,11 +91,28 @@ async function reportReady(client) {
   const ready = files.filter((path) => keys.has(new URL(path, self.location.origin).href)).length
   client?.postMessage({ type: 'audio-ready', ready, total: files.length })
 }
+// A reload must see the current production shell even before the browser
+// runs its worker update check. Keep the last complete build for offline use.
+async function navigation(request) {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 3500)
+  try {
+    const response = await fetch(request, { cache: 'no-store', signal: controller.signal })
+    if (response.status < 500) return response
+  } catch {
+    // Offline or the connection stalled.
+  } finally {
+    clearTimeout(timeout)
+  }
+  return (await caches.match('/index.html', { cacheName: CACHE })) || Response.error()
+}
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return
-  const path = event.request.mode === 'navigate' ? '/index.html' : url.pathname
-  if (AUDIO[path]) {
+  const path = url.pathname
+  if (path === '/' || path === '/index.html') {
+    event.respondWith(navigation(event.request))
+  } else if (AUDIO[path]) {
     const response = recording(path).catch(() => new Response(null, { status: 503 }))
     event.respondWith(response)
     // A playback retry can refill an evicted file without an online event.

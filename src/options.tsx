@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { current, dateKey, duration, shortDate, weekday, weekdays, type Data, type Usage } from './model'
-import { calendar, closeNotice, download, showNotice } from './device'
+import { buildId, calendar, closeNotice, download, showNotice } from './device'
 import {
   beforeUpdateKey,
   history,
@@ -74,6 +74,7 @@ export function Settings({
           your plan. Save a backup to On My iPhone to keep a private copy.
         </p>
         <Backups present={data} raw={encode(data)} replace={replace} close={close} />
+        <p className="hint">Build {buildId() ?? 'development'}</p>
       </div>
     </Modal>
   )

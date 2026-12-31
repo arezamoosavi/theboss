@@ -129,7 +129,7 @@ function CompactBanner({ status, show, tab }: { status: Live; show: (d: Dialog) 
 }
 
 function App() {
-  const offlineStatus = useOffline()
+  const offline = useOffline()
   const [initial] = useState(() => {
     try {
       return openPlan(localStorage)
@@ -137,10 +137,10 @@ function App() {
       return null
     }
   })
-  return initial ? <PlannerApp initial={initial} offlineStatus={offlineStatus} /> : <Recovery />
+  return initial ? <PlannerApp initial={initial} offline={offline} /> : <Recovery />
 }
-function PlannerApp({ initial, offlineStatus }: { initial: Saved; offlineStatus: string }) {
-  const { data, setData, error, replace, externalEdit } = useDevice(initial)
+function PlannerApp({ initial, offline }: { initial: Saved; offline: ReturnType<typeof useOffline> }) {
+  const { data, setData, error, replace, externalEdit, canReload } = useDevice(initial)
   const now = useClock()
   const today = dateKey(now)
   const [tab, setTab] = useState<Tab>('Today')
@@ -173,6 +173,15 @@ function PlannerApp({ initial, offlineStatus }: { initial: Saved; offlineStatus:
         }
       : undefined
   const mixer = useSound(data.sound, (sound) => update({ sound }), +status.end, activityId, label)
+  useEffect(() => {
+    if (!offline.updateReady || dialog || error || mixer.started || data.session) return
+    const timer = window.setInterval(() => {
+      if (document.hidden || !canReload()) return
+      clearInterval(timer)
+      window.location.reload()
+    }, 500)
+    return () => clearInterval(timer)
+  }, [offline.updateReady, dialog, error, mixer.started, data.session, canReload])
   function flash(s: string) {
     clearTimeout(timeout.current)
     setInfo(s)
@@ -345,7 +354,9 @@ function PlannerApp({ initial, offlineStatus }: { initial: Saved; offlineStatus:
             setData,
             replace,
             update,
-            offlineStatus,
+            offlineStatus: offline.updateReady
+              ? 'Update ready. Finish editing and stop any session or audio to update.'
+              : offline.status,
             mixer,
             flash,
             status,

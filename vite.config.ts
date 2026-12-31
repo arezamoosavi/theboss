@@ -20,6 +20,10 @@ export default defineConfig({
       },
     },
   ],
-  server: { ...local, port: 43169, headers: { 'X-Daymark-Dev': '1' } },
-  preview: { ...local, port: 49387, headers: {} },
+  server: { ...local, port: 45819 },
+  preview: {
+    ...local,
+    port: 49387,
+    headers: { 'X-Daymark-Preview': '1', 'Cache-Control': 'no-cache, must-revalidate' },
+  },
 })

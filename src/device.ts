@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   at,
   bedtime,
@@ -33,10 +33,12 @@ function hydrate(data: Data) {
   return reconcileTimer(captureCompletions(data), new Date())
 }
 
+export function buildId() {
+  return document.querySelector<HTMLMetaElement>('meta[name="daymark-release"]')?.content ?? null
+}
+
 export function useDevice(initial: Saved) {
-  const [release] = useState(
-    () => document.querySelector<HTMLMetaElement>('meta[name="daymark-release"]')?.content ?? null,
-  )
+  const [release] = useState(buildId)
   const [data, render] = useState(() => hydrate(initial.data))
   const [error, setError] = useState('')
   const [externalEdit, notifyEdit] = useState(0)
@@ -45,6 +47,9 @@ export function useDevice(initial: Saved) {
   const pending = useRef(0)
   const generation = useRef(0)
   const paused = useRef(false)
+
+  // Saving a dialog closes it before the queued storage write has finished.
+  const canReload = useCallback(() => !paused.current && !pending.current, [])
 
   function publish(next: Data) {
     latest.current = next
@@ -184,7 +189,7 @@ export function useDevice(initial: Saved) {
       pending.current--
     }
   }
-  return { data, setData, error, replace, externalEdit }
+  return { data, setData, error, replace, externalEdit, canReload }
 }
 export function useClock() {
   const [, setNow] = useState(Date.now)
@@ -346,6 +351,7 @@ export function useReminders(
 
 export function useOffline() {
   const [status, setStatus] = useState('')
+  const [updateReady, setUpdateReady] = useState(false)
   useEffect(() => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
     const worker = navigator.serviceWorker
@@ -354,7 +360,24 @@ export function useOffline() {
       setStatus('Planner ready offline. Checking recordings…')
       worker.controller.postMessage('prepare-audio')
     }
-    const message = ({ data }: MessageEvent) => {
+    const changed = () => {
+      worker.controller?.postMessage('get-release')
+      prepare()
+    }
+    const check = () => {
+      if (document.hidden || !navigator.onLine) return
+      void worker
+        .getRegistration()
+        .then((registration) => registration?.update())
+        .catch(() => {})
+    }
+    const reconnect = () => {
+      check()
+      prepare()
+    }
+    const message = ({ data, source }: MessageEvent) => {
+      if (data?.type === 'daymark-release' && source === worker.controller)
+        setUpdateReady(data.release !== buildId())
       if (data?.type === 'audio-ready')
         setStatus(
           data.ready === data.total
@@ -367,15 +390,23 @@ export function useOffline() {
         )
     }
     worker.addEventListener('message', message)
-    worker.addEventListener('controllerchange', prepare)
-    window.addEventListener('online', prepare)
+    worker.addEventListener('controllerchange', changed)
+    window.addEventListener('online', reconnect)
+    window.addEventListener('focus', check)
+    document.addEventListener('visibilitychange', check)
+    const interval = window.setInterval(check, 5 * 60 * 1000)
     prepare()
-    worker.register('/sw.js').catch(() => setStatus('Offline setup unavailable.'))
+    worker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {
+      if (!worker.controller) setStatus('Offline setup unavailable.')
+    })
     return () => {
+      clearInterval(interval)
       worker.removeEventListener('message', message)
-      worker.removeEventListener('controllerchange', prepare)
-      window.removeEventListener('online', prepare)
+      worker.removeEventListener('controllerchange', changed)
+      window.removeEventListener('online', reconnect)
+      window.removeEventListener('focus', check)
+      document.removeEventListener('visibilitychange', check)
     }
   }, [])
-  return status
+  return { status, updateReady }
 }
