@@ -43,6 +43,25 @@ const blockSchema = z
   })
   .refine((b) => b.start < b.end)
 export type Block = z.infer<typeof blockSchema>
+export const categories = ['Move', 'Reset', 'Make', 'Connect'] as const
+export type Category = (typeof categories)[number]
+const savedIdea = z
+  .strictObject({
+    id,
+    title: name,
+    category: z.enum(categories),
+    kind,
+    start,
+    length: z.int().positive(),
+    message: z.string().max(120),
+    offline: z.boolean(),
+  })
+  .refine((item) => item.start + item.length <= 1440)
+export type SavedIdea = z.infer<typeof savedIdea>
+const librarySchema = z
+  .array(savedIdea)
+  .refine((items) => new Set(items.map((item) => item.id)).size === items.length)
+export const libraryRecord = z.strictObject({ schema: z.literal(1), items: librarySchema.optional() })
 const daySchema = z
   .array(blockSchema)
   .max(1440)
@@ -62,12 +81,57 @@ const windowSchema = z
   })
   .refine((w) => w.start !== w.end)
 export type WindowRule = z.infer<typeof windowSchema>
+const daysSchema = z
+  .array(z.int().min(0).max(6))
+  .max(7)
+  .refine((days) => new Set(days).size === days.length)
+const weekSchema = z.strictObject({
+  gym: z
+    .strictObject({
+      days: daysSchema,
+      time: start,
+      length: z.int().min(1).max(240),
+      times: z.array(start.nullable()).length(7),
+    })
+    .optional(),
+  lunchOut: daysSchema.optional(),
+  dinnerOut: daysSchema.optional(),
+})
+const monthlySchema = z
+  .array(
+    z.strictObject({
+      first: z.iso.date(),
+      block: blockSchema,
+      splitId: id,
+      until: z.iso.date().optional(),
+      except: z.array(z.iso.date()).optional(),
+    }),
+  )
+  .refine((rows) => new Set(rows.map((r) => r.block.id)).size === rows.length)
+const omissionsSchema = z.record(
+  z.union([z.iso.date(), z.string().regex(/^w[0-6]$/)]),
+  z.array(
+    z.union([
+      z.strictObject({ slot: start, kind, title: name }),
+      z.strictObject({ id, kind, title: name }),
+    ]),
+  ),
+)
+export const patternsSchema = z.strictObject({
+  schema: z.literal(1),
+  week: weekSchema.optional(),
+  monthly: monthlySchema.optional(),
+  omissions: omissionsSchema.optional(),
+})
+export type WeekChoices = z.infer<typeof weekSchema>
+export type Monthly = z.infer<typeof monthlySchema>[number]
 const prefSchema = z
   .strictObject({
     wake: start,
     bed: end,
     walk: z.boolean(),
     gym: z.boolean(),
+    week: weekSchema.optional(),
     focus: z.boolean(),
     cafe: z.boolean(),
     outside: z.boolean(),
@@ -92,7 +156,10 @@ const usageSchema = z.strictObject({
 export type Usage = z.infer<typeof usageSchema>
 export const dataSchema = z.strictObject({
   version: z.literal(1),
+  library: librarySchema.optional(),
   prefs: prefSchema,
+  monthly: monthlySchema.optional(),
+  omissions: omissionsSchema.optional(),
   hours: z
     .record(
       z.iso.date(),
@@ -170,7 +237,32 @@ export const longDate = (day: string) =>
   at(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
 export const shortDate = (day: string) =>
   at(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-export const getDay = (data: Data, day: string) => data.dates[day] ?? data.routine[weekday(day)]
+export const overlaps = (a: Block, b: Block) => a.start < b.end && b.start < a.end
+
+// Monthly activities use local dates. The 29th–31st fall on the last day
+// in shorter months and return to the original day the next month.
+export function occurs(rule: Monthly, day: string) {
+  if (day < rule.first || (rule.until && day >= rule.until) || rule.except?.includes(day)) return false
+  const anchor = Number(rule.first.slice(-2))
+  const number = Number(day.slice(-2))
+  return number === anchor || (number < anchor && shift(day, 1).endsWith('-01'))
+}
+export function getDay(data: Data, day: string) {
+  let blocks = data.dates[day] ?? data.routine[weekday(day)]
+  for (const rule of data.monthly ?? []) {
+    const block = rule.block
+    if (
+      !occurs(rule, day) ||
+      blocks.some(
+        (b) => b.id === block.id || (overlaps(b, block) && (b.pinned || data.done[day]?.includes(b.id))),
+      )
+    )
+      continue
+    // A stable split identity keeps the second half checkable after reload.
+    blocks = place(blocks, block, rule.splitId)
+  }
+  return blocks
+}
 export function makeBlock(
   kind: Kind,
   start: number,
@@ -215,17 +307,25 @@ export function generate(p: Prefs, index: number): Block[] {
     add(210, 'focus')
   } else if (!weekend) add(90, 'work')
   else {
-    add(90, p.gym ? 'gym' : p.walk ? 'walk' : 'free')
+    add(90, p.gym && !p.week?.gym ? 'gym' : p.walk ? 'walk' : 'free')
     add(180, leisure)
   }
-  if (p.outside) add(300, 'meal')
+  if (p.week?.lunchOut?.includes(index) ?? p.outside) add(300, 'meal')
   else add(300, 'meal', 'Lunch at home', 'Make a simple lunch. Take a seat away from your desk.')
   if (weekend) add(360, p.walk ? 'walk' : 'free', p.walk ? 'Explore outside' : 'Free time')
   else add(360, p.cafe ? 'cafe' : p.focus ? 'focus' : 'work')
   add(450, p.walk ? 'walk' : 'break', p.walk ? 'Afternoon walk' : 'Afternoon break')
   add(480, weekend ? 'free' : 'work')
-  add(600, p.gym && !weekend && index % 2 === 0 ? 'gym' : p.walk ? 'walk' : 'free')
-  add(660, 'meal', 'Dinner', 'Slow down. Enjoy your meal without scrolling.')
+  add(600, p.gym && !p.week?.gym && !weekend && index % 2 === 0 ? 'gym' : p.walk ? 'walk' : 'free')
+  if (p.week?.dinnerOut?.includes(index))
+    add(660, 'meal', 'Dinner outside', 'Pick a place to eat. Leave your phone in your pocket.')
+  else
+    add(
+      660,
+      'meal',
+      p.week?.dinnerOut ? 'Dinner at home' : 'Dinner',
+      'Slow down. Enjoy your meal without scrolling.',
+    )
   add(720, leisure)
   add(855, p.quiet ? 'reflect' : 'free', p.quiet ? 'Evening reflection' : 'Unwind')
   add(
@@ -236,7 +336,38 @@ export function generate(p: Prefs, index: number): Block[] {
       ? 'Stop scrolling. Pick up your book and read a few pages.'
       : 'Dim the lights and get ready for bed.',
   )
-  return day
+  const gym = p.week?.gym
+  if (!p.gym || !gym?.days.includes(index)) return day
+  const start = gym.times[index] ?? gym.time
+  const end = start + gym.length
+  if (start < p.wake || end > p.bed) return day
+  const session = { ...makeBlock('gym', start, end), edited: false, slot: 961 }
+  // Keep the entire meal when gym time moves over it. Prefer eating
+  // afterwards with the same duration, otherwise try the preceding gap.
+  const meals = day.filter((b) => b.kind === 'meal' && overlaps(b, session))
+  let rows = place(day, session)
+  for (const meal of meals) {
+    const length = meal.end - meal.start
+    const alternatives = [end, start - length].map((t) => ({ ...meal, start: t, end: t + length }))
+    const moved = alternatives.find(
+      (option) =>
+        option.start >= p.wake &&
+        option.end <= p.bed &&
+        !rows.some(
+          (b) =>
+            b.id !== meal.id &&
+            b.slot !== meal.slot &&
+            (b.kind === 'meal' || b.kind === 'gym' || b.slot === 900) &&
+            overlaps(b, option),
+        ),
+    )
+    if (moved)
+      rows = place(
+        rows.filter((b) => b.slot !== meal.slot),
+        moved,
+      )
+  }
+  return rows
 }
 export function initialData(): Data {
   return {
@@ -341,7 +472,22 @@ function keepBlocks(base: Block[], kept: Block[]) {
               (k.slot === undefined && k.kind === b.kind && k.end === b.end && k.start >= b.start))),
       ),
   )
-  return kept.reduce(place, rest)
+  return kept.reduce((rows, block) => place(rows, block), rest)
+}
+function omitDefaults(data: Data, key: string, blocks: Block[]) {
+  const hidden = data.omissions?.[key]
+  return !hidden?.length
+    ? blocks
+    : blocks.filter(
+        (b) =>
+          b.pinned ||
+          !hidden.some(
+            (h) =>
+              h.kind === b.kind &&
+              h.title === b.title &&
+              ('id' in h ? h.id === b.id : !b.edited && h.slot === b.slot),
+          ),
+      )
 }
 export function applyPlan(
   data: Data,
@@ -357,7 +503,7 @@ export function applyPlan(
   const routine = everyDay.map((i) => {
     const edits = keep ? planEdits(data, i) : []
     return keepBlocks(
-      generate(p, i),
+      keep ? omitDefaults(data, 'w' + i, generate(p, i)) : generate(p, i),
       data.routine[i].filter((b) => b.pinned || edits.includes(b)),
     )
   })
@@ -369,7 +515,7 @@ export function applyPlan(
     const day = shift(first, i)
     const index = weekday(day)
     const edits = keep && data.dates[day] ? planEdits(data, index, day) : []
-    const template = routine[index]
+    const template = keep ? omitDefaults(data, day, routine[index]) : routine[index]
     // A checked or explicitly pinned date takes precedence over its template.
     // Flexible edits may not displace a recurring commitment.
     const overrides = getDay(data, day).filter(
@@ -384,7 +530,7 @@ export function applyPlan(
     )
     if (repeat) delete hours[day]
     else hours[day] = { wake: p.wake, bed: p.bed }
-    if (repeat && !overrides.length) delete dates[day]
+    if (repeat && !overrides.length && template === routine[index]) delete dates[day]
     else dates[day] = keepBlocks(template, overrides)
   }
   return {
@@ -392,6 +538,13 @@ export function applyPlan(
     dates,
     hours,
     rescue: data.rescue && data.rescue.day < first ? data.rescue : undefined,
+    omissions: keep
+      ? data.omissions
+      : Object.fromEntries(
+          Object.entries(data.omissions ?? {}).filter(([key]) =>
+            key.startsWith('w') ? !repeat : key < first || key > shift(first, 6),
+          ),
+        ),
     prefs: repeat ? p : data.prefs,
     routine: repeat ? routine : data.routine,
   }
@@ -584,7 +737,7 @@ export function move(blocks: Block[], from: number, to: number) {
   })
 }
 // A new block occupies its chosen time. Preserve any uncovered parts of other blocks.
-export function place(blocks: Block[], next: Block) {
+export function place(blocks: Block[], next: Block, splitId?: string) {
   const result = [next]
   for (const b of blocks) {
     if (b.id === next.id) continue
@@ -592,7 +745,7 @@ export function place(blocks: Block[], next: Block) {
     else {
       if (b.start < next.start) result.push({ ...b, end: next.start })
       if (b.end > next.end)
-        result.push({ ...b, id: b.start < next.start ? uid() : b.id, start: next.end })
+        result.push({ ...b, id: b.start < next.start ? (splitId ?? uid()) : b.id, start: next.end })
     }
   }
   return result.sort((a, b) => a.start - b.start)

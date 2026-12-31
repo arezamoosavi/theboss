@@ -19,6 +19,8 @@ import {
   beforeUpdateKey,
   history,
   modernKey,
+  patternKey,
+  libraryKey,
   key,
   previousKey,
   protectedKey,
@@ -254,13 +256,15 @@ function Backups({
                 <strong>{backup.label}</strong>
                 <br />
                 {backup.data.routine.flat().length} weekly blocks ·{' '}
-                {Object.keys(backup.data.dates).length} custom dates
+                {Object.keys(backup.data.dates).length} custom dates · {backup.data.library?.length ?? 0}{' '}
+                saved activities
               </p>
               {present && (
                 <label>
                   What to restore
                   <select value={scope} disabled={busy} onChange={(e) => setScope(e.target.value)}>
                     <option value="all">Everything</option>
+                    <option value="library">Activity library only</option>
                     <option value="schedule">Schedule from today onward</option>
                     <option value="today">Today only</option>
                     {weekdays.map((day, i) => (
@@ -273,12 +277,14 @@ function Backups({
               )}
               <p>
                 {scope === 'all'
-                  ? 'This replaces your plan, settings and insights on this device. Device alerts will turn off.'
-                  : scope === 'schedule'
-                    ? 'Replace upcoming dates, routines, hours and phone rules. Keep settings, checkmarks and Insights.'
-                    : scope === 'today'
-                      ? 'Restore today’s activities and hours. Keep your routine, phone rules and Insights.'
-                      : 'Restore only the repeating routine. Date-specific changes, phone rules and Insights stay as they are.'}
+                  ? 'This replaces your plan, saved activities, settings and Insights on this device. Device alerts will turn off.'
+                  : scope === 'library'
+                    ? 'Replace your saved activities with this copy. Your schedule and the built-in activities stay the same.'
+                    : scope === 'schedule'
+                      ? 'Replace upcoming dates, routines, hours and phone rules. Keep settings, checkmarks and Insights.'
+                      : scope === 'today'
+                        ? 'Restore today’s activities and hours. Keep your routine, phone rules and Insights.'
+                        : 'Restore only the repeating routine. Date-specific changes, phone rules and Insights stay as they are.'}
               </p>
               <button
                 className="primary"
@@ -304,7 +310,9 @@ function Backups({
                   ? 'Retry restore'
                   : scope === 'all'
                     ? 'Replace with backup'
-                    : 'Restore selected schedule'}
+                    : scope === 'library'
+                      ? 'Restore activity library'
+                      : 'Restore selected schedule'}
               </button>
             </>
           )}
@@ -317,6 +325,8 @@ function Backups({
 export function Recovery() {
   const [original] = useState(() => readCopy(key))
   const [modern] = useState(() => readCopy(modernKey))
+  const [patterns] = useState(() => readCopy(patternKey))
+  const [library] = useState(() => readCopy(libraryKey))
   const reload = () => window.location.reload()
   return (
     <main className="container">
@@ -337,12 +347,18 @@ export function Recovery() {
           Try again
         </button>
         <Backups
-          raw={modern === null ? original : JSON.stringify({ legacy: original, modern })}
+          raw={
+            modern === null && patterns === null && library === null
+              ? original
+              : JSON.stringify({ legacy: original, modern, patterns, library })
+          }
           mirrors={{ legacy: original, modern }}
           close={reload}
           replace={async (backup) => {
             try {
-              await withPlanLock(() => recoverPlan(localStorage, original, backup, modern))
+              await withPlanLock(() =>
+                recoverPlan(localStorage, original, backup, modern, patterns, library),
+              )
               return true
             } catch {
               return false

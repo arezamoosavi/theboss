@@ -8,7 +8,7 @@
 
 ## Show the current activity on your Lock Screen
 
-Daymark stays in the installed web app. [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) runs a small [widget script](../src/lockscreen/Daymark.js) on your iPhone. The rectangular version shows the current title, **No phone** when active, the end time and an optional cue. See the [Daymark setup preview](widget.png). The actual Lock Screen uses the iPhone’s widget styling.
+Daymark stays in the installed web app. [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) runs a small [widget script](../src/lockscreen/Daymark.js) on your iPhone. The rectangular version shows the current title, **No phone** when active, the end time and an optional cue. Open **Bell → Lock Screen widget** to preview it. The actual Lock Screen uses the iPhone’s widget styling.
 
 If Daymark is already installed in Scriptable, **replace the contents of the existing Daymark script once** using the new **Copy widget code**. Send a fresh plan afterwards. When a phone-free window ends before or after your task, the updated rectangular widget uses its third line for the separate deadline.
 
@@ -24,7 +24,7 @@ If Daymark is already installed in Scriptable, **replace the contents of the exi
 
 The copy contains the weekly routine, exceptions for today and the next six dates, and the current timer. Checkmarks affect which task appears. The file omits the checkmark history, app usage, outdoor logs, audio settings and backup data. Only share the file with the intended destination.
 
-**Send a new copy after changes** such as checking off a task, rescuing the day, changing a phone-free rule or starting or stopping a timer. The script uses the iPhone clock to follow the imported schedule. After the seven dates, it continues with the repeating routine. You only need to copy the code again when the script itself changes.
+**Send a new copy after changes** such as checking off a task, rescuing the day, changing a phone-free rule or starting or stopping a timer. The script uses the iPhone clock to follow the imported schedule. After the seven dates, it continues with the weekly routine. To see a monthly activity on the Lock Screen, send a copy during the seven-day window that includes it. You only need to copy the code again when the script itself changes.
 
 An orange dot on the bell tells you the plan changed since you created a widget file. The timestamp in **Lock Screen widget** records when Daymark made the file. Only Scriptable can confirm an import. **Forget export reminder** clears the dot and timestamp while leaving the imported copy in place.
 
@@ -40,26 +40,41 @@ The setting starts off. When enabled it can reveal titles, times and phone rules
 
 ## Keep edits after an update
 
-Open the same Home Screen icon after a release. A weekly default belongs in **Routines**. Changes from Today or Week apply to one date. The laptop and phone each keep their own copy.
+Open the same Home Screen icon after a release. A weekly default belongs in **Routines**. Editing a block in Today or Week changes one date by default. The laptop and phone each keep their own copy.
 
 In Settings, **Before last update** holds the plan from when this installation first opened a new build. **Previous plan** holds the copy from before the last schedule edit or restore. **Earlier plans** shows additional dated copies when available. Daymark retains up to five recent checkpoints within a local size limit.
 
-To recover one routine, open the copy you want, choose **What to restore**, select the weekday and tap **Restore selected schedule**. Date-specific changes stay in place. Choose **Today only** to restore the current date and its hours. **Schedule from today onward** also brings back routines, upcoming overrides and phone rules. Each of these choices keeps your settings, music and Insights. **Everything** replaces the entire plan, settings and Insights and switches off device alerts.
+To recover one routine, open the copy you want, choose **What to restore**, select the weekday and tap **Restore selected schedule**. Date-specific changes stay in place. Choose **Today only** to restore the current date and its hours. **Schedule from today onward** also brings back routines, upcoming overrides and phone rules. Each of these choices keeps your settings, music and Insights. **Everything** replaces the entire plan, saved activities, settings and Insights and switches off device alerts.
 
 Keep a separate backup file before changing domains, clearing storage or deleting Daymark. All automatic copies share this installation’s storage. See [release and recovery instructions](../README.md#keep-your-edits-through-releases).
 
+## Choose gym days, meals and activities
+
+1. Tap **Plan my week → Continue**. In week preferences, choose gym days, a start time and a length. Expand **Different times by day** to set a later start on Saturday.
+2. Select your days for **Lunch outside** and **Dinner outside**. The other days are for eating at home. Tap **Preview week** to check each day before saving.
+3. Under **Quick start** on Today, tap **Activity library**. Try **Cook a meal → Weekly** and choose the days, or choose **Once** for one date. **Monthly** follows the first date and uses the last day of a shorter month when needed. **Intermittent fasting** is a five-minute reminder you can edit.
+4. To skip a routine, open it in **Week**, tap **Delete** and check the dates. **Rest of this week** stops at Sunday and leaves next week alone. **This and all future days** removes matching repeats. Both preserve pins and checkmarks. To end a monthly series, open **Routines → Monthly routines**.
+
+## Save a personal activity
+
+Tap **Today → Activity library → New activity**. Name it, set its preferred start time and minutes, then tap **Save to library**. You can also open a block and tap **Save a copy to library**. Neither action adds a new event to your day.
+
+Tap a row under **My activities** to schedule it. Use its pencil to edit or remove the saved copy. Activities already on your calendar keep their original details.
+
+To bring your library from a laptop, export a backup there. On iPhone, choose **Settings → Restore**, open the file, select **Activity library only** and tap **Restore activity library**. This replaces the phone’s saved activities and leaves its schedule alone.
+
 ## Protect a time or restart today
 
-For a weekly walk, open **Routines**, choose its weekday, tap the walk and enable **Pin this time**. To protect a single date, use **Week**. You can review pins, completed blocks and changes to other edits on the [week preview](preview.png).
+For a weekly walk, open **Routines**, choose its weekday, tap the walk and enable **Pin this time**. To protect a single date, use **Week**. You can review pins, completed blocks and changes to other edits on the week preview.
 
 The orange dot on the timeline shows where you are between waking and bedtime. Check **Next pin** for your closest upcoming appointment. Quick sessions and sprint audio stop for pins, including an appointment added after the timer started.
 
-When the day slips, tap **Rescue my day** under the banner. In the [afternoon example](rescue.png) a ten-minute walk leads into a short focus block. You can undo it after reopening the app. Do that before editing the day or checking off a rescheduled block. An existing calendar export stays fixed.
+When the day slips, tap **Rescue my day** under the banner. For example, Daymark can schedule a ten-minute walk followed by a short focus block. You can undo it after reopening the app. Do that before editing the day or checking off a rescheduled block. An existing calendar export stays fixed.
 
 ## Start a phone-free focus session
 
 1. Tap the headphones and choose **Focus**. Keep **Stillwater** for soft keys, or tap **Daybreak** for felt piano or **Ember** for a warm beat. Focus remembers your choice on this iPhone. Start quietly with the pulse off.
-2. During scheduled focus time, tap the track name beside **Start** to include audio. Then start the sprint. It keeps your instruction and offers [only the time left](short.png), up to 25 minutes. Daymark remembers the sound setting. For a different length, use the Focus tile under Quick start. Set your phone aside. The sound fades out with the sprint and your regular mixer timer stays saved.
+2. During scheduled focus time, tap the track name beside **Start** to include audio. Then start the sprint. It keeps your instruction and offers only the time left, up to 25 minutes. Daymark remembers the sound setting. For a different length, use the Focus tile under Quick start. Set your phone aside. The sound fades out with the sprint and your regular mixer timer stays saved.
 3. If iOS offers media controls, try pausing and resuming without reopening Daymark. iOS can interrupt playback on lock or when switching apps. Reopen Daymark and tap the play icon if needed. The timer continues to follow the clock.
 4. The planner saves first. Check **Settings** for offline readiness while about 30 MiB of audio downloads. To check offline access, try one music track and the shore recording in Airplane Mode. If a recording is missing, reconnect and tap **Retry audio** on Today. The three noise colors and Slow waves are generated on the phone.
 
@@ -94,4 +109,4 @@ Open the bell and turn on **Device notifications** if you want to try them. Allo
 
 ## Keep an eye on phone use
 
-In Settings, open **Screen Time → App & Website Activity** and turn it on if needed. Use **See All App & Website Activity**, select **Day**, and check the intended device if multiple devices contribute to the report. Enter only the totals you care about in **Insights → Log time**. You can enter outdoor minutes on their own. The [seven-day view](summary.png) also counts completed walks from your checkmarks. It never turns scheduled walks into outdoor minutes. The app’s own visible-time estimate is separate. [Apple’s Screen Time guide](https://support.apple.com/en-euro/guide/iphone/iphbfa595995/ios) explains reports. For enforced limits, configure [Downtime or App Limits](https://support.apple.com/guide/iphone/set-schedules-with-screen-time-iphb0c7313c9/ios) in iOS.
+In Settings, open **Screen Time → App & Website Activity** and turn it on if needed. Use **See All App & Website Activity**, select **Day**, and check the intended device if multiple devices contribute to the report. Enter only the totals you care about in **Insights → Log time**. You can enter outdoor minutes on their own. The seven-day view also counts completed walks from your checkmarks. It never turns scheduled walks into outdoor minutes. The app’s own visible-time estimate is separate. [Apple’s Screen Time guide](https://support.apple.com/en-euro/guide/iphone/iphbfa595995/ios) explains reports. For enforced limits, configure [Downtime or App Limits](https://support.apple.com/guide/iphone/set-schedules-with-screen-time-iphb0c7313c9/ios) in iOS.

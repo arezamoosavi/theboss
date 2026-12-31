@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   ArrowRight,
+  BookmarkPlus,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -45,16 +46,45 @@ import {
   Times,
   Toggle,
 } from './shared'
+import { LibraryButton } from './library'
+import { IdeaEditor, type LibraryEdits } from './idea-editor'
+import { nextMonthly } from './recurrence'
+import { WeekPreferences, gymConflicts } from './preferences'
 type Close = { close: () => void }
 export function BlockEditor({
   scope,
+  items,
+  store,
+  onDelete,
+  library,
   block,
   blocks,
   save,
   close,
-}: { scope: string; block?: Block; blocks: Block[]; save: (bs: Block[]) => void } & Close) {
+}: {
+  scope: string
+  onDelete: () => void
+  library: () => void
+  block?: Block
+  blocks: Block[]
+  save: (bs: Block[]) => void
+} & Close &
+  LibraryEdits) {
   const [b, set] = useState(() => block ?? makeBlock('walk', 1020, 1050))
-  const [remove, setRemove] = useState(false)
+  const [copy, setCopy] = useState(false)
+  const [notice, notify] = useState('')
+  if (copy)
+    return (
+      <IdeaEditor
+        {...{ items, store, close }}
+        source={b}
+        back={() => setCopy(false)}
+        finish={(message, ok) => {
+          setCopy(false)
+          notify(ok ? message : 'Change is temporary. Back up in Settings before reloading.')
+        }}
+      />
+    )
   const changed = block && JSON.stringify(block) !== JSON.stringify(b)
   const overlap = blocks.filter((x) => x.id !== b.id && b.start < x.end && b.end > x.start)
   const conflict = overlap.find((x) => x.pinned)
@@ -69,6 +99,11 @@ export function BlockEditor({
           if (valid && b.title.trim()) save(place(blocks, { ...b, edited: true, title: b.title.trim() }))
         }}
       >
+        {!block && (
+          <div className="library-link">
+            <LibraryButton open={library} />
+          </div>
+        )}
         <label>
           Activity
           <select
@@ -140,18 +175,23 @@ export function BlockEditor({
           checked={!!b.pinned}
           change={(pinned) => set({ ...b, pinned })}
         />
+        {notice ? (
+          <p className="library-notice" role="status">
+            {notice}
+          </p>
+        ) : (
+          <button type="button" className="text-button" onClick={() => setCopy(true)}>
+            <BookmarkPlus size={17} /> Save a copy to library
+          </button>
+        )}
         {block && !changed && !block.pinned && blocks.length > 1 && (
           <MoveControls index={index} blocks={blocks} change={(i) => save(move(blocks, index, i))} />
         )}
         <div className="row modal-actions">
           {block && (
-            <button
-              type="button"
-              className="text-button danger"
-              onClick={() => (remove ? save(blocks.filter((x) => x.id !== b.id)) : setRemove(true))}
-            >
+            <button type="button" className="text-button danger" onClick={onDelete}>
               <Trash2 size={17} />
-              {remove ? 'Confirm delete' : 'Delete'}
+              Delete
             </button>
           )}
           <button className="primary push" disabled={!valid || !b.title.trim()}>
@@ -241,8 +281,6 @@ const questions = [
   ['walk', 'Start with a walk?'],
   ['focus', 'Schedule weekday focus sprints?'],
   ['cafe', 'Work at a café in the afternoon?'],
-  ['gym', 'Include gym sessions?'],
-  ['outside', 'Eat lunch outside?'],
   ['quiet', 'Make time for reflection?'],
 ] as const
 const fun = [
@@ -335,7 +373,7 @@ export function Planner({
           </>
         ) : step === 1 ? (
           <>
-            <h3>What else fits your week?</h3>
+            <WeekPreferences p={p} set={set} />
             {questions.slice(3).map(([key, q]) => (
               <Choice key={key} label={q} value={p[key]} set={(v) => set({ ...p, [key]: v })} />
             ))}
@@ -390,7 +428,7 @@ export function Planner({
                 getDay(draft, days[preview]).map((b) => (
                   <div key={b.start} className="flex">
                     <span>{clock(b.start)}</span>
-                    <ActivityIcon kind={b.kind} />
+                    <ActivityIcon kind={b.kind} title={b.title} />
                     {b.title}
                     {b.pinned && <Pin size={15} role="img" aria-label="Pinned" />}
                     {data.done[days[preview]]?.includes(b.id) && (
@@ -400,16 +438,38 @@ export function Planner({
                   </div>
                 ))}
             </div>
+            {draft &&
+              p.gym &&
+              p.week?.gym &&
+              p.week.gym.days.some((i) => {
+                const date = days.find((day) => weekday(day) === i)!
+                const gym = p.week!.gym!
+                return !getDay(draft, date).some(
+                  (b) =>
+                    b.kind === 'gym' &&
+                    b.start === (gym.times[i] ?? gym.time) &&
+                    b.end - b.start === gym.length,
+                )
+              }) && (
+                <p className="hint">
+                  A kept activity affects a gym session. Check the preview or adjust the time.
+                </p>
+              )}
             <Toggle label="Repeat this routine weekly" checked={repeat} change={setRepeat} />
-            {!!changes.length && (
+            {(!!changes.length || !!Object.keys(data.omissions ?? {}).length) && (
               <>
                 <Toggle label="Keep my edits" checked={keep} change={setKeep} />
-                <details className="plan-edits">
-                  <summary>Review edited blocks ({changes.length})</summary>
-                  {changes.map((line) => (
-                    <p key={line}>{line}</p>
-                  ))}
-                </details>
+                {!!Object.keys(data.omissions ?? {}).length && (
+                  <p>Deleted defaults stay out of the plan while this is on.</p>
+                )}
+                {!!changes.length && (
+                  <details className="plan-edits">
+                    <summary>Review edited blocks ({changes.length})</summary>
+                    {changes.map((line) => (
+                      <p key={line}>{line}</p>
+                    ))}
+                  </details>
+                )}
               </>
             )}
             <p className="hint">
@@ -421,15 +481,29 @@ export function Planner({
         )}
         <div className="row modal-actions">
           {step !== 0 && (
-            <button className="text-button" onClick={() => setStep(step - 1)}>
+            <button
+              className="text-button"
+              onClick={(e) => {
+                setStep(step - 1)
+                e.currentTarget.closest('dialog')?.scrollTo(0, 0)
+              }}
+            >
               <ChevronLeft size={18} />
               Back
             </button>
           )}
           <button
             className="primary push"
-            disabled={p.bed - p.wake < 300 || (step === 1 && !p.leisure.length)}
-            onClick={() => (step === 2 ? finish() : setStep(step + 1))}
+            disabled={
+              p.bed - p.wake < 300 || (step === 1 && (!p.leisure.length || gymConflicts(p).length > 0))
+            }
+            onClick={(e) => {
+              if (step === 2) finish()
+              else {
+                setStep(step + 1)
+                e.currentTarget.closest('dialog')?.scrollTo(0, 0)
+              }
+            }}
           >
             {['Continue', 'Preview week', 'Use this plan'][step]}
             {step === 2 ? <Check size={18} /> : <ArrowRight size={18} />}
@@ -497,6 +571,7 @@ export type PlanActions = {
   data: Data
   today: string
   edit: (target: EditTarget) => void
+  library: (target: EditTarget) => void
   save: (t: EditTarget, bs: Block[] | null) => void
 }
 export function Week({
@@ -504,6 +579,7 @@ export function Week({
   today,
   edit,
   save,
+  library,
   day,
   currentId,
   select,
@@ -546,6 +622,7 @@ export function Week({
             </button>
           </div>
           <DayPickerDays first={first} day={day} select={select} today={today} />
+          <LibraryButton open={() => library({ date: day })} />
           <details className="compact-help">
             <summary>Editing this date only</summary>
             <p>Drag to move a block. Tap to edit or pin it. Use Routines to change every week.</p>
@@ -554,7 +631,7 @@ export function Week({
             <button className="text-button" onClick={() => select(today)}>
               Go to today
             </button>
-            {data.dates[day] && (
+            {(data.dates[day] || data.monthly?.some((rule) => rule.except?.includes(day))) && (
               <button
                 className="text-button"
                 onClick={() =>
@@ -591,14 +668,22 @@ export function Routines({
   edit,
   save,
   rule,
+  library,
+  endMonthly,
   change,
   now,
-}: { rule: (w?: WindowRule) => void; change: (w: WindowRule) => void; now: Date } & PlanActions) {
+}: {
+  endMonthly: (target: EditTarget) => void
+  rule: (w?: WindowRule) => void
+  change: (w: WindowRule) => void
+  now: Date
+} & PlanActions) {
   const [day, setDay] = useState(weekday(today))
   return (
     <>
       <div className="page-title row">
         <h1>Routines</h1>
+        <LibraryButton open={() => library({ repeat: day })} />
       </div>
       <div className="week-grid">
         <section className="panel stack windows-panel">
@@ -639,6 +724,35 @@ export function Routines({
             {at(shift(today, day - weekday(today))).toLocaleDateString('en-US', { weekday: 'long' })}.
             Dates customized in Week keep their own plan.
           </p>
+          {data.monthly?.some((r) => nextMonthly(r, today)) && (
+            <details className="monthly-panel">
+              <summary>
+                Monthly routines · {data.monthly.filter((r) => nextMonthly(r, today)).length}
+              </summary>
+              {data.monthly.map((r) => {
+                const date = nextMonthly(r, today)
+                if (!date) return null
+                return (
+                  <div key={r.block.id} className="row">
+                    <div>
+                      <strong>{r.block.title}</strong>
+                      <p>
+                        Day {Number(r.first.slice(-2))} · {clock(r.block.start)} · Next {shortDate(date)}
+                      </p>
+                    </div>
+                    <button
+                      aria-label={'End monthly ' + r.block.title}
+                      className="icon-btn danger"
+                      onClick={() => endMonthly({ date, block: r.block })}
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  </div>
+                )
+              })}
+              <p>Edit one date in Week. Monthly repeats skip protected times.</p>
+            </details>
+          )}
           <BlockList
             blocks={data.routine[day]}
             edit={(block) => edit({ repeat: day, block })}

@@ -25,7 +25,29 @@ export function editSchedule(
       delete dates[target.date]
       delete hours[target.date]
     }
-    return { ...data, dates, hours, rescue: data.rescue?.day === target.date ? undefined : data.rescue }
+    const date = target.date
+    const omissions = { ...data.omissions }
+    if (!blocks) delete omissions[date]
+    const before = getDay(data, date)
+    const monthly = data.monthly?.map((rule) => {
+      if (!blocks && rule.except?.includes(date))
+        return { ...rule, except: rule.except.filter((d) => d !== date) }
+      if (
+        blocks &&
+        before.some((b) => b.id === rule.block.id) &&
+        !blocks.some((b) => b.id === rule.block.id)
+      )
+        return { ...rule, except: [...(rule.except ?? []), date] }
+      return rule
+    })
+    return {
+      ...data,
+      dates,
+      hours,
+      monthly,
+      omissions: data.omissions ? omissions : undefined,
+      rescue: data.rescue?.day === target.date ? undefined : data.rescue,
+    }
   }
   if (target.repeat !== undefined && blocks) return updateRoutine(data, today, target.repeat, blocks)
   return data
@@ -45,19 +67,27 @@ export function beginTimer(data: Data, kind: Kind, n: number, now: Date, source?
 }
 
 export function restoreSchedule(data: Data, backup: Data, today: string, scope: string): Data {
+  if (scope === 'library') return { ...data, library: backup.library ?? [] }
   if (scope === 'today') {
     return {
       ...data,
       rescue: undefined,
       dates: { ...data.dates, [today]: getDay(backup, today) },
+      monthly: data.monthly?.map((r) => ({ ...r, except: [...new Set([...(r.except ?? []), today])] })),
+      omissions: { ...data.omissions, [today]: backup.omissions?.[today] ?? [] },
       hours: {
         ...data.hours,
         [today]: backup.hours[today] ?? { wake: backup.prefs.wake, bed: backup.prefs.bed },
       },
     }
   }
-  if (/^[0-6]$/.test(scope))
-    return updateRoutine(data, today, Number(scope), backup.routine[Number(scope)])
+  if (/^[0-6]$/.test(scope)) {
+    const key = 'w' + scope
+    return {
+      ...updateRoutine(data, today, Number(scope), backup.routine[Number(scope)]),
+      omissions: { ...data.omissions, [key]: backup.omissions?.[key] ?? [] },
+    }
+  }
   if (scope !== 'schedule') throw Error('Unknown restore scope')
   // Only restore the plan from today on. Keep dated history and checkmarks.
   const dates = Object.fromEntries(Object.entries(backup.dates).filter(([d]) => d >= today))
@@ -71,6 +101,6 @@ export function restoreSchedule(data: Data, backup: Data, today: string, scope: 
     dates[d] = getDay(data, d)
     hours[d] = data.hours[d] ?? { wake: data.prefs.wake, bed: data.prefs.bed }
   }
-  const { routine, prefs, windows } = backup
-  return { ...data, dates, hours, routine, prefs, windows, rescue: undefined }
+  const { routine, prefs, windows, monthly, omissions } = backup
+  return { ...data, dates, hours, routine, prefs, windows, monthly, omissions, rescue: undefined }
 }

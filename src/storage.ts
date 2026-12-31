@@ -1,9 +1,19 @@
-import { dataSchema, initialData, type Data } from './model'
+import { patternsSchema, libraryRecord, dataSchema, initialData, type Data } from './model'
 import { markWidgetChange } from './lockscreen/preferences'
-import { classicPlan, decode, encode, mergeRollback, requiresMigration, restore } from './compat'
+import {
+  corePlan,
+  classicPlan,
+  decode,
+  encode,
+  mergeRollback,
+  requiresMigration,
+  restore,
+} from './compat'
 export { restore } from './compat'
 
 export const key = 'daymark-v1'
+export const patternKey = 'daymark-routines'
+export const libraryKey = 'daymark-library'
 export const modernKey = 'daymark-v2'
 export const previousKey = 'daymark-previous'
 export const protectedKey = 'daymark-protected'
@@ -15,6 +25,8 @@ export type Saved = {
   raw: string | null
   legacy: string | null
   modern: string | null
+  patterns: string | null
+  library: string | null
   data: Data
   migrate?: boolean
 }
@@ -22,6 +34,9 @@ export type Saved = {
 export function openPlan(storage: Local): Saved {
   const legacy = storage.getItem(key)
   const modern = storage.getItem(modernKey)
+  const patterns = storage.getItem(patternKey)
+  const library = storage.getItem(libraryKey)
+  if ((patterns !== null || library !== null) && modern === null) throw Error('Missing planner record')
   if (legacy !== null) {
     const prior = restore(legacy)
     if (modern === null) {
@@ -29,11 +44,31 @@ export function openPlan(storage: Local): Saved {
       // Migrate only those clients immediately. Untouched v1 plans can wait
       // until their first save so opening them is still read-only.
       const migrate = requiresMigration(prior)
-      return { raw: legacy, legacy, modern, data: prior, migrate }
+      return { raw: legacy, legacy, modern, patterns, library, data: prior, migrate }
     }
     const full = decode(modern)
-    const data = mergeRollback(prior, full)
-    return { raw: JSON.stringify(data), legacy, modern, data, migrate: data !== full }
+    const merged = mergeRollback(prior, full)
+    const extras = patterns === null ? null : patternsSchema.parse(JSON.parse(patterns))
+    const items = library === null ? undefined : libraryRecord.parse(JSON.parse(library)).items
+    const data =
+      !extras && !items
+        ? merged
+        : dataSchema.parse({
+            ...merged,
+            ...(items && { library: items }),
+            prefs: { ...merged.prefs, ...(extras?.week && { week: extras.week }) },
+            ...(extras?.monthly && { monthly: extras.monthly }),
+            ...(extras?.omissions && { omissions: extras.omissions }),
+          })
+    return {
+      raw: JSON.stringify(data),
+      legacy,
+      modern,
+      patterns,
+      library,
+      data,
+      migrate: merged !== full,
+    }
   }
   if (
     [modernKey, previousKey, beforeUpdateKey, protectedKey, historyKey].some(
@@ -41,14 +76,20 @@ export function openPlan(storage: Local): Saved {
     )
   )
     throw Error('Missing current plan')
-  return { raw: null, legacy, modern, data: initialData() }
+  return { raw: null, legacy, modern, patterns, library, data: initialData() }
 }
 
-export function unchanged(storage: Local, base: Pick<Saved, 'legacy' | 'modern'>) {
-  return storage.getItem(key) === base.legacy && storage.getItem(modernKey) === base.modern
+type Records = Pick<Saved, 'legacy' | 'modern' | 'patterns' | 'library'>
+export function unchanged(storage: Local, base: Records) {
+  return (
+    storage.getItem(key) === base.legacy &&
+    storage.getItem(modernKey) === base.modern &&
+    storage.getItem(patternKey) === base.patterns &&
+    storage.getItem(libraryKey) === base.library
+  )
 }
 export function sameSchedule(a: Data, b: Data) {
-  return (['routine', 'dates', 'hours', 'prefs', 'windows'] as const).every(
+  return (['routine', 'dates', 'hours', 'prefs', 'windows', 'monthly', 'omissions'] as const).every(
     (field) => a[field] === b[field] || JSON.stringify(a[field]) === JSON.stringify(b[field]),
   )
 }
@@ -84,20 +125,44 @@ export function beginRelease(storage: Local, base: Saved, release: string | null
 
 // Both versions share one Web Lock. Keep the old client readable, reverting
 // its mirror if writing the full record fails (for example a quota error).
-function persist(storage: Local, base: Pick<Saved, 'legacy' | 'modern'>, data: Data): Saved {
-  const modern = encode(data)
-  const checked = decode(modern)
+function persist(storage: Local, base: Records, data: Data): Saved {
+  const checked = dataSchema.parse(JSON.parse(JSON.stringify(data)))
+  const modern = encode(corePlan(checked))
   const legacy = JSON.stringify(dataSchema.parse(classicPlan(checked)))
+  const {
+    monthly,
+    omissions,
+    prefs: { week },
+  } = checked
+  const patterns =
+    monthly || omissions || week || base.patterns
+      ? JSON.stringify({ schema: 1, monthly, omissions, week })
+      : null
+  // Keep the library outside every earlier client's strict record format.
+  const library =
+    checked.library || base.library !== null
+      ? JSON.stringify({ schema: 1, items: checked.library })
+      : null
   if (!unchanged(storage, base)) throw new StalePlan()
   storage.setItem(key, legacy)
   try {
     storage.setItem(modernKey, modern)
+    if (patterns !== null && patterns !== base.patterns) storage.setItem(patternKey, patterns)
+    if (library !== null && library !== base.library) storage.setItem(libraryKey, library)
   } catch (error) {
+    if (storage.getItem(patternKey) !== base.patterns) {
+      if (base.patterns === null) storage.removeItem?.(patternKey)
+      else storage.setItem(patternKey, base.patterns)
+    }
+    if (storage.getItem(modernKey) !== base.modern) {
+      if (base.modern === null) storage.removeItem?.(modernKey)
+      else storage.setItem(modernKey, base.modern)
+    }
     if (base.legacy === null) storage.removeItem?.(key)
     else storage.setItem(key, base.legacy)
     throw error
   }
-  return { raw: JSON.stringify(checked), modern, legacy, data }
+  return { raw: JSON.stringify(checked), modern, legacy, patterns, library, data }
 }
 
 export function writePlan(
@@ -123,7 +188,7 @@ export function writePlan(
   }
   const saved = persist(storage, base, next)
   markWidgetChange(storage, base.data, next, checkpoint || !!base.migrate)
-  if (checkpoint) archive(storage, base.raw!)
+  if (base.raw !== null && (checkpoint || base.library !== saved.library)) archive(storage, base.raw)
   return saved
 }
 
@@ -139,10 +204,13 @@ export function recoverPlan(
   original: string | null,
   backup: Data,
   modern: string | null = null,
+  patterns: string | null = null,
+  library: string | null = null,
 ) {
-  const base = { legacy: original, modern }
+  const base = { legacy: original, modern, patterns, library }
   if (!unchanged(storage, base)) throw new StalePlan()
-  const preserved = modern === null ? original : JSON.stringify(base)
+  const preserved =
+    modern === null && patterns === null && library === null ? original : JSON.stringify(base)
   if (preserved !== null) {
     const protectedRaw = storage.getItem(protectedKey)
     if (protectedRaw !== null && protectedRaw !== preserved) throw new Error('Already protected')

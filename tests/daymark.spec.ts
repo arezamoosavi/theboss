@@ -260,6 +260,8 @@ test('session takes precedence through a block transition and resumes the remain
   await expect(page.locator('.block-item:has(.now-tag)')).toContainText('Lunch outside')
 })
 test('a failed restore keeps the original plan and the pending backup for retry', async ({ page }) => {
+  // The initial save acquires a Web Lock after the first render.
+  await page.waitForFunction(() => localStorage.getItem('daymark-v1') !== null)
   const backup = await page.evaluate(() => {
     const d = JSON.parse(localStorage.getItem('daymark-v1')!)
     d.banner = false

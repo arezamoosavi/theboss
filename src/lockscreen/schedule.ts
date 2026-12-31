@@ -91,7 +91,7 @@ export function widgetPlan(data: Data, now: Date, cues = false) {
   const today = dateKey(now)
   // Use a reference Monday to compile the recurring wall-clock schedule
   // separately from the next seven dates and their customizations.
-  const base = { ...data, dates: {}, hours: {}, done: {}, session: null }
+  const base = { ...data, monthly: undefined, dates: {}, hours: {}, done: {}, session: null }
   const week = everyDay.map((i) => dayRows(base, shift('2024-01-01', i), cues))
   const planned = { ...data, session: null }
   const dates: Record<string, ReturnType<typeof dayRows>> = {}

@@ -35,6 +35,7 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
+import { ideas } from './ideas'
 import { CSS } from '@dnd-kit/utilities'
 import { clock, minutes, parseTime, duration, move, weekdays, type Block, type Kind } from './model'
 
@@ -53,10 +54,11 @@ export const icons = {
   free: Leaf,
   custom: Feather,
 }
-export function ActivityIcon({ kind }: { kind: Kind }) {
-  const Icon = icons[kind] ?? Heart
+export function ActivityIcon({ kind, title }: { kind: Kind; title?: string }) {
+  const idea = ideas.find(([label, , , type]) => type === kind && label === title)
+  const Icon = idea?.[2] ?? icons[kind] ?? Heart
   return (
-    <span className={'activity-icon ' + kind}>
+    <span className={'activity-icon ' + (idea?.[1] ?? kind)}>
       <Icon size={22} strokeWidth={1.85} />
     </span>
   )
@@ -276,7 +278,7 @@ function Item({
       )}
       <button className="block-main" onClick={() => edit(block)} title={'Edit ' + block.title}>
         <span className="when">{clock(start)}</span>
-        <ActivityIcon kind={block.kind} />
+        <ActivityIcon kind={block.kind} title={block.title} />
         <span className="block-copy">
           <span className="block-name">
             {block.title}

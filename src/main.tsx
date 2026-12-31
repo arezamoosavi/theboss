@@ -267,7 +267,8 @@ function PlannerApp({ initial, offlineStatus }: { initial: Saved; offlineStatus:
   const sprint = () => startSession('focus', sprintLimit, data.sound.withSprints, status.activeBlock)
   const plan = () => show({ name: 'planner' })
   const edit = (target: EditTarget) => show({ name: 'block', target })
-  const scheduleProps = { data, today, edit, save }
+  const library = (target: EditTarget) => show({ name: 'library', target })
+  const scheduleProps = { data, today, edit, save, library }
   const announcement = data.banner && (
     <span className="sr-only" aria-live="polite" aria-atomic="true">
       {status.title + (status.offline && status.title !== 'No phone' ? '. No phone.' : '.')}
@@ -324,6 +325,7 @@ function PlannerApp({ initial, offlineStatus }: { initial: Saved; offlineStatus:
         {tab === 'Routines' && (
           <Routines
             {...scheduleProps}
+            endMonthly={(target) => show({ name: 'delete', target, seriesOnly: true })}
             rule={(entry) => show({ name: 'window', entry })}
             change={(w) => windowChange(w, w)}
             now={now}

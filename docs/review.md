@@ -4,7 +4,7 @@ This is the first review. See the [second review and current module ratings](rev
 
 ## Follow-up after implementation
 
-The ratings below describe the original review. The [daytime](iphone.jpg) and [evening](evening.png) previews show the updated app.
+The ratings below describe the original review.
 
 - Changing a weekly routine now preserves past dates with checkmarks and their sleep hours. A failed restore leaves the planner intact and offers a retry. Previously overwritten history cannot be reconstructed from checkmark IDs alone.
 - The banner, Today and Week follow the same current block. Quick sessions temporarily take priority, respect the hidden banner preference and show when the plan will resume. Tomorrow retains its date when expanded. An explicit activity can delay bedtime and its calendar alert.

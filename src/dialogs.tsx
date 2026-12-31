@@ -21,13 +21,18 @@ import { SoundPanel, type Mixer } from './sound/player'
 import { hasAudio, mixName } from './sound/catalog'
 import { BlockEditor, Planner, WindowEditor, type EditTarget } from './planning'
 import { Reminders, Settings, UsageLog } from './options'
+import { ActivityLibrary } from './library'
+import type { LibraryEdits } from './idea-editor'
+import { DeleteActivity } from './delete'
+import { addActivity, deleteActivity } from './recurrence'
 import { WidgetSetup } from './lockscreen/WidgetSetup'
 
 export type Dialog =
   | { name: 'planner' | 'settings' | 'reminders' | 'widget' | 'status' | 'expand' | 'sound' }
   | { name: 'window'; entry?: WindowRule }
   | { name: 'log'; day: string }
-  | { name: 'block'; target: EditTarget }
+  | { name: 'block' | 'library'; target: EditTarget }
+  | { name: 'delete'; target: EditTarget; seriesOnly?: boolean }
   | { name: 'quick'; kind: Kind; length: number }
 
 function Start({
@@ -146,6 +151,7 @@ export function Dialogs({
   end,
 }: DialogProps) {
   const settingsProps = { data, update, close }
+  const store: LibraryEdits['store'] = (library) => setData((d) => ({ ...d, library }))
   const reminders = () => show({ name: 'reminders' })
   return (
     <>
@@ -180,8 +186,46 @@ export function Dialogs({
           }}
         />
       )}
+      {dialog.name === 'library' && (
+        <ActivityLibrary
+          {...{ data, today, close, store }}
+          target={dialog.target}
+          apply={async (choice) => {
+            const ok = await setData((d) => addActivity(d, today, choice))
+            close()
+            flash(
+              ok
+                ? choice.block.title +
+                    ' added' +
+                    (choice.pattern === 'weekly'
+                      ? ' to your routine'
+                      : choice.pattern === 'monthly'
+                        ? ' monthly'
+                        : '')
+                : 'Change is temporary. Back up in Settings.',
+            )
+          }}
+        />
+      )}
+      {dialog.name === 'delete' && (
+        <DeleteActivity
+          {...{ data, today, close }}
+          target={dialog.target}
+          seriesOnly={dialog.seriesOnly}
+          cancel={() => (dialog.seriesOnly ? close() : edit(dialog.target))}
+          confirm={async (range) => {
+            const ok = await setData((d) => deleteActivity(d, today, dialog.target, range).data)
+            close()
+            flash(ok ? 'Activity removed' : 'Change is temporary. Back up in Settings.')
+          }}
+        />
+      )}
       {dialog.name === 'block' && (
         <BlockEditor
+          items={data.library ?? []}
+          store={store}
+          library={() => show({ name: 'library', target: dialog.target })}
+          onDelete={() => show({ name: 'delete', target: dialog.target })}
           scope={
             dialog.target.date
               ? shortDate(dialog.target.date) + ' only'

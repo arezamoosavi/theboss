@@ -1,4 +1,4 @@
-import { everyDay, getDay, quietUntil, shift, type Data, type Block } from './model'
+import { everyDay, getDay, quietUntil, shift, weekday, type Data, type Block } from './model'
 
 function snapshot(data: Data, day: string, block: Block) {
   return { kind: block.kind, offline: block.offline || quietUntil(data, day, block.start) >= block.end }
@@ -25,16 +25,23 @@ export function captureCompletions(data: Data): Data {
 
 export function toggleDone(data: Data, day: string, id: string): Data {
   const ids = data.done[day] ?? []
+  const blocks = getDay(data, day)
   const records = { ...data.completed?.[day] }
   const done = ids.includes(id)
   if (done) delete records[id]
   else {
-    const b = getDay(data, day).find((b) => b.id === id)
+    const b = blocks.find((b) => b.id === id)
     if (!b) return data
     records[id] = snapshot(data, day, b)
   }
   return {
     ...data,
+    // A checkmark for one side of a split block belongs to that
+    // occurrence. Keep the two halves and the monthly item together.
+    dates:
+      blocks !== (data.dates[day] ?? data.routine[weekday(day)])
+        ? { ...data.dates, [day]: blocks }
+        : data.dates,
     done: { ...data.done, [day]: done ? ids.filter((i) => i !== id) : [...ids, id] },
     completed: { ...data.completed, [day]: records },
   }

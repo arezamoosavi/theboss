@@ -23,6 +23,10 @@ export function requiresMigration(plan: Data) {
   const hasExtras = (b: Block) =>
     b.edited !== undefined || b.pinned !== undefined || b.slot !== undefined
   return !!(
+    plan.library ||
+    plan.monthly ||
+    plan.omissions ||
+    plan.prefs.week ||
     plan.completed ||
     plan.sprints ||
     plan.outside ||
@@ -33,12 +37,19 @@ export function requiresMigration(plan: Data) {
   )
 }
 
+// Optional scheduling rules live beside the strict v2 document. Both
+// older clients can still edit the concrete weekly and dated blocks.
+export function corePlan(data: Data): Data {
+  const { library, monthly, omissions, prefs, ...unchanged } = data
+  const { week, ...base } = prefs
+  return { ...unchanged, prefs: base }
+}
 function classicBlock({ pinned, edited, slot, ...block }: Block) {
   return block
 }
 // The original client rejects extra properties, even inside individual rows.
 export function classicPlan(plan: Data): Data {
-  const { completed, sprints, outside, rescue, session, ...rest } = plan
+  const { completed, sprints, outside, rescue, session, ...rest } = corePlan(plan)
   return {
     ...rest,
     routine: plan.routine.map((day) => day.map(classicBlock)),

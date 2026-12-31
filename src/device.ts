@@ -17,6 +17,8 @@ import {
   key,
   openPlan,
   modernKey,
+  patternKey,
+  libraryKey,
   unchanged,
   sameSchedule,
   StalePlan,
@@ -100,14 +102,23 @@ export function useDevice(initial: Saved) {
       }
     }
     function sync(event: StorageEvent | PageTransitionEvent) {
-      if ('key' in event && event.key !== key && event.key !== modernKey && event.key !== null) return
+      if (
+        'key' in event &&
+        event.key !== key &&
+        event.key !== modernKey &&
+        event.key !== patternKey &&
+        event.key !== libraryKey &&
+        event.key !== null
+      )
+        return
       if (pending.current || paused.current) return
       try {
         if (unchanged(localStorage, saved.current)) return
         const plan = openPlan(localStorage)
         if (plan.raw === null) throw Error()
         const next = hydrate(plan.data)
-        if (!sameSchedule(saved.current.data, next)) notifyEdit((count) => count + 1)
+        if (saved.current.library !== plan.library || !sameSchedule(saved.current.data, next))
+          notifyEdit((count) => count + 1)
         saved.current = plan
         publish(next)
       } catch {

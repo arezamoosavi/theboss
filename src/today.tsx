@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Check,
   ChevronRight,
+  Clock3,
   Ellipsis,
   Expand,
   Headphones,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react'
 import {
   clock,
+  duration,
   getDay,
   hoursFor,
   longDate,
@@ -31,12 +33,29 @@ import {
 import { BlockList, LiveTiming, SmartphoneOff } from './shared'
 import { SoundButton, type Mixer } from './sound/player'
 import { hasAudio, mixName } from './sound/catalog'
+import { LibraryButton } from './library'
 import { PlanButton } from './planning'
 import { canUndoRescue } from './rescue'
 import type { Dialog } from './dialogs'
 import './today.css'
 
 type Live = ReturnType<typeof current>
+
+function FocusTiming({ start, end, left, progress }: Live) {
+  return (
+    <div className="focus-timing">
+      <div className="row">
+        <span>
+          <Clock3 size={17} /> {clock(minutes(start))} – {clock(minutes(end))}
+        </span>
+        <strong>{duration(left)} left</strong>
+      </div>
+      <div className="focus-track" aria-hidden="true">
+        <div style={{ width: progress * 100 + '%' }} />
+      </div>
+    </div>
+  )
+}
 
 export function Banner({
   status,
@@ -57,11 +76,10 @@ export function Banner({
   sprint: () => void
   close?: () => void
 }) {
+  // Sound suggestions still follow the time of day independently of the artwork.
+  const artwork = status.evening ? 'evening' : 'summit'
   return (
-    <section
-      className={'hero ' + status.scene + (full ? ' immersive' : '')}
-      aria-label="Current activity"
-    >
+    <section className={'hero ' + artwork + (full ? ' immersive' : '')} aria-label="Current activity">
       <div className="hero-tools">
         {full && mixer?.started && <SoundButton mixer={mixer} open={() => show({ name: 'sound' })} />}
         {full ? (
@@ -106,7 +124,7 @@ export function Banner({
           <div className="phone-deadline">Phone-free until {clock(minutes(status.phoneEnd))}</div>
         )}
         <div className="now-controls">
-          <LiveTiming {...status} />
+          {full ? <FocusTiming {...status} /> : <LiveTiming {...status} />}
           {complete && status.activeBlock && status.activeBlock.kind !== 'focus' && (
             <button
               className="glass finish-block"
@@ -349,6 +367,7 @@ export function Today({
       <section className="quick">
         <div className="row section-heading">
           <h2>Quick start</h2>
+          <LibraryButton open={() => show({ name: 'library', target: { date: today } })} />
         </div>
         <div className="tiles">
           {quick.map(([kind, name, length]) => (

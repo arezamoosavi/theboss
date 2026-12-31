@@ -5,5 +5,11 @@ dist/
 .DS_Store
 playwright-report/
 test-results/
+# Local UI captures. Keep the app's artwork and icons in public/ tracked.
+/docs/*.png
+/docs/*.jpg
+/docs/*.jpeg
+/docs/screenshots/
+/screenshots/
 /artifacts/vercel-app/
 /artifacts/sound/

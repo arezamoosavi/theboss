@@ -388,18 +388,6 @@ main {
   padding: 8px 18px;
   font-size: 0.9rem;
 }
-.immersive {
-  border-radius: 0;
-  min-height: 100vh;
-  min-height: 100dvh;
-  padding: 8vw;
-}
-.immersive:before {
-  background: linear-gradient(90deg, #0d322eba, transparent);
-}
-.immersive .hero-tools {
-  top: calc(24px + env(safe-area-inset-top));
-}
 .week-grid {
   display: grid;
   grid-template-columns: 1.42fr 1fr;
@@ -1040,10 +1028,6 @@ details p {
   .daily {
     font-size: 0.85rem;
   }
-  .immersive {
-    min-height: 100dvh;
-    border-radius: 0;
-  }
 }
 @media (max-width: 860px) {
   nav {
@@ -1281,29 +1265,6 @@ details p {
   }
   .toast {
     bottom: calc(78px + env(safe-area-inset-bottom));
-  }
-  .immersive {
-    border-radius: 0;
-    min-height: 100vh;
-    min-height: 100dvh;
-    background-size: auto 62vh;
-    background-position: 80% top;
-    padding: 30px 7vw calc(10vh + env(safe-area-inset-bottom));
-  }
-  .immersive:before {
-    background: linear-gradient(#0e242688, transparent 14%, transparent 35vh, #0c3031 62vh);
-  }
-  .immersive .labels {
-    top: calc(24px + env(safe-area-inset-top));
-  }
-  .immersive .hero-title {
-    padding-top: 42vh;
-  }
-  .immersive h2 {
-    font-size: 2.7rem;
-  }
-  .immersive p {
-    font-size: 1.2rem;
   }
   .week-grid {
     margin-top: 0;
@@ -1657,9 +1618,6 @@ select.compact {
       #101f36 225px
     );
   }
-  .hero.evening.immersive:before {
-    background: linear-gradient(#0a12387a, transparent 20%, transparent 34vh, #101f36 62vh);
-  }
   .sprint-actions {
     gap: 8px;
     margin-top: 20px;
@@ -1691,38 +1649,6 @@ select.compact {
   margin: 0 auto;
 }
 
-.hero.dawn {
-  background-image: url(/dawn.svg);
-}
-.hero.coast {
-  background-image: url(/coast.svg);
-}
-.hero.sunset {
-  background-image: url(/sunset.svg);
-  background-color: #1b233b;
-}
-@media (min-width: 761px) {
-  .hero:is(.dawn, .coast, .sunset):before {
-    background: linear-gradient(90deg, #091f2ac7 0%, #0c2628a1 36%, transparent 64%);
-  }
-  .hero:is(.dawn, .coast, .sunset, .evening).immersive {
-    background-position: 78% center;
-  }
-}
-@media (max-width: 760px) {
-  .hero.sunset:not(.immersive):before {
-    background: linear-gradient(
-      #121535aa,
-      transparent 90px,
-      transparent 112px,
-      #1b233bdd 185px,
-      #1b233b 225px
-    );
-  }
-  .hero.sunset.immersive:before {
-    background: linear-gradient(#121535aa, transparent 20%, transparent 34vh, #1b233b 62vh);
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .hero:after {
     content: '';

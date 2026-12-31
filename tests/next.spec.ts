@@ -95,7 +95,7 @@ test('a one-tap rescue starts outside, moves the next task and can be undone aft
 }) => {
   await clock(page, '14:30:00')
   await page.goto('/')
-  await expect(page.locator('.hero.coast h2')).toHaveText('Afternoon walk')
+  await expect(page.locator('.hero.summit h2')).toHaveText('Afternoon walk')
   await page.waitForFunction(() => localStorage.getItem('daymark-v1') !== null)
   const original = await saved(page)
   await click(page, 'Rescue my day')
@@ -150,21 +150,75 @@ test('outdoor time can stand alone and overlapping app usage is caught before sa
   await expect(page.locator('.big-count')).toHaveText('42 min')
 })
 
-test('each landscape respects reduced motion and a temporary mix preserves the saved sprint sound', async ({
+test('Light work keeps the mountains in both views and still offers the afternoon mix', async ({
+  page,
+}) => {
+  await clock(page, '16:18:00')
+  await page.goto('/')
+  const hero = page.getByRole('region', { name: 'Current activity' })
+  await expect(hero.getByRole('heading')).toHaveText('Light work')
+  await expect(hero).toContainText('42 min left')
+  await expect(hero).toHaveCSS('background-image', /\/summit\.webp/)
+  await click(page, 'Expand banner')
+  await expect(page.locator('.immersive')).toHaveCSS('background-image', /\/summit\.webp/)
+  await click(page, 'Exit focus view')
+  await click(page, 'Focus sounds')
+  await expect(page.getByRole('button', { name: /Afternoon shore/ })).toBeVisible()
+})
+
+test('expanded artwork frames the hiker and restores the original time bar', async ({ page }) => {
+  await clock(page, '16:21:00')
+  await page.goto('/')
+  await click(page, 'Expand banner')
+  const view = page.locator('.immersive')
+  await expect(view.locator('.focus-timing')).toContainText('15:00 – 17:00')
+  await expect(view.locator('.focus-timing')).toContainText('39 min left')
+  for (const [width, height] of [
+    [1466, 800],
+    [1024, 768],
+    [393, 852],
+    [320, 568],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const frame = await view.evaluate((el) => {
+      const { backgroundPositionX, backgroundSize } = getComputedStyle(el)
+      // The hiker occupies 80–84% of the original 3:1 illustration.
+      const size =
+        backgroundSize === 'cover'
+          ? Math.max(innerWidth, innerHeight * 3)
+          : parseFloat(backgroundSize.split(' ')[1]) * 3
+      const offset = ((innerWidth - size) * parseFloat(backgroundPositionX)) / 100
+      const track = el.querySelector('.focus-track')!
+      return {
+        left: (offset + size * 0.8) / innerWidth,
+        right: (offset + size * 0.84) / innerWidth,
+        elapsed:
+          track.firstElementChild!.getBoundingClientRect().width / track.getBoundingClientRect().width,
+        fits: el.scrollWidth <= innerWidth && el.scrollHeight <= innerHeight,
+      }
+    })
+    expect(frame.left).toBeGreaterThan(0.6)
+    expect(frame.right).toBeLessThan(0.97)
+    expect(frame.elapsed).toBeCloseTo(0.675, 3)
+    expect(frame.fits).toBe(true)
+  }
+  await click(page, 'Exit focus view')
+  await expect(page.locator('.live-timing')).toContainText('39 min left')
+})
+
+test('day and night artwork respect reduced motion and a temporary mix preserves the saved sprint sound', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  for (const [scene, time] of Object.entries({
-    dawn: '07:10',
-    summit: '11:00',
-    coast: '14:30',
-    sunset: '18:15',
-    evening: '22:30',
-  })) {
+  for (const time of ['07:10', '11:00', '14:30', '18:15', '22:30']) {
     await clock(page, time + ':00')
     await page.goto('/')
-    const hero = page.locator('.hero.' + scene)
-    await expect(hero).toBeVisible()
+    const hero = page.locator('.hero')
+    await expect(hero).toHaveCSS(
+      'background-image',
+      time === '22:30' ? /\/night\.svg/ : /\/summit\.webp/,
+    )
     expect(await hero.evaluate((e) => getComputedStyle(e, '::after').animationName)).toBe('none')
     expect(
       await hero.evaluate(async (e) => {
