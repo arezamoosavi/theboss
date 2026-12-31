@@ -18,7 +18,9 @@ import {
 } from '../src/model'
 import {
   addActivity,
+  clearSchedules,
   deleteActivity,
+  removeSelected,
   nextMonthly,
   previewPlacement,
   type Placement,
@@ -351,4 +353,82 @@ test('library validation and quota failures protect existing records', () => {
   }
   assert.throws(() => writePlan(limited, original, { ...initialData(), prefs: plan(), library: [] }))
   assert.deepEqual(openPlan(local).data, original.data)
+})
+
+test('multi-select uses exact day and task IDs, including linked weekly activities and split blocks', () => {
+  const weekly = item('weekly')
+  const data = addActivity(initialData(), today, weekly)
+  const [first, second] = data.routine[3]
+  const removed = removeSelected(
+    data,
+    today,
+    new Map([
+      [3, new Set([weekly.block.id, first.id, second.id])],
+      [5, new Set([weekly.block.id])],
+    ]),
+  )
+  assert.equal(removed.routine[3].length, data.routine[3].length - 3)
+  assert.ok(titled(removed, shift(today, 5), 'Push-ups'))
+  assert.ok(!titled(removed, shift(today, 2), 'Push-ups'))
+  const planned = applyPlan(removed, removed.prefs, today, today, true)
+  assert.ok(!titled(planned, today, first.title))
+  assert.ok(!titled(planned, today, second.title))
+  assert.deepEqual(data.routine[3].slice(0, 2), [first, second])
+
+  const monthly = item('monthly')
+  const withMonth = addActivity(initialData(), today, monthly)
+  const visible = getDay(withMonth, today)
+  const selected = new Set([monthly.block.id, withMonth.monthly![0].splitId])
+  const result = removeSelected(withMonth, today, new Map([[today, selected]]))
+  assert.deepEqual(
+    getDay(result, today),
+    visible.filter((b) => !selected.has(b.id)),
+  )
+  assert.ok(titled(result, '2027-01-31', 'Push-ups'))
+  assert.deepEqual(result.routine, withMonth.routine)
+  const emptied = removeSelected(withMonth, today, new Map([[today, new Set(visible.map((b) => b.id))]]))
+  assert.deepEqual(getDay(restore(encode(emptied)), today), [])
+})
+
+test('clear all persists empty schedules, preserves personal data and saves one complete checkpoint', () => {
+  const local = memory()
+  const data = addActivity(initialData(), today, item('monthly'))
+  const first = getDay(data, today)[0]
+  data.done[today] = [first.id]
+  data.dates['2026-12-01'] = [first]
+  data.dates['2027-01-01'] = [{ ...first, pinned: true }]
+  data.hours[today] = { wake: 400, bed: 1330 }
+  data.omissions = { w4: [{ id: first.id, kind: first.kind, title: first.title }] }
+  data.rescue = { day: today, fromRoutine: true, original: [first] }
+  data.library = [
+    {
+      id: 'run',
+      title: 'Park run',
+      message: 'Go outside',
+      kind: 'walk',
+      category: 'Move',
+      offline: true,
+      start: 600,
+      length: 30,
+    },
+  ]
+  const saved = writePlan(local, openPlan(local), data)
+  const cleared = clearSchedules(data, false)
+  assert.deepEqual(cleared.windows, data.windows)
+  assert.equal(clearSchedules(data, true).windows.length, 0)
+  writePlan(local, saved, cleared)
+  const reopened = openPlan(local).data
+  assert.ok(reopened.routine.every((rows) => !rows.length))
+  assert.deepEqual(reopened.dates, {})
+  assert.deepEqual(reopened.hours, {})
+  assert.equal(reopened.monthly, undefined)
+  assert.equal(reopened.rescue, undefined)
+  assert.equal(reopened.omissions, undefined)
+  assert.equal(reopened.completed?.[today][first.id].kind, first.kind)
+  assert.deepEqual(reopened.done, data.done)
+  assert.deepEqual(reopened.library, data.library)
+  assert.deepEqual(reopened.prefs, data.prefs)
+  assert.deepEqual(reopened.sound, data.sound)
+  assert.deepEqual(getDay(reopened, '2027-01-31'), [])
+  assert.deepEqual(restore(local.getItem(previousKey)!), restore(encode(data)))
 })

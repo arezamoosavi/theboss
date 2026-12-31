@@ -5,6 +5,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Leaf,
   Pin,
   RotateCcw,
   Sparkles,
@@ -43,12 +44,13 @@ import {
   DayPicker,
   Modal,
   MoveControls,
+  SelectTasksButton,
   Times,
   Toggle,
 } from './shared'
 import { LibraryButton } from './library'
 import { IdeaEditor, type LibraryEdits } from './idea-editor'
-import { nextMonthly } from './recurrence'
+import { nextMonthly, type TaskDay } from './recurrence'
 import { WeekPreferences, gymConflicts } from './preferences'
 type Close = { close: () => void }
 export function BlockEditor({
@@ -570,6 +572,7 @@ export type EditTarget = { date?: string; repeat?: number; block?: Block }
 export type PlanActions = {
   data: Data
   today: string
+  selectTasks: (day: TaskDay) => void
   edit: (target: EditTarget) => void
   library: (target: EditTarget) => void
   save: (t: EditTarget, bs: Block[] | null) => void
@@ -580,13 +583,16 @@ export function Week({
   edit,
   save,
   library,
+  selectTasks,
   day,
+  easy,
   currentId,
   select,
   plan,
   toggle,
 }: {
   day: string
+  easy?: Data
   currentId?: string
   select: (d: string) => void
   plan: () => void
@@ -594,6 +600,8 @@ export function Week({
 } & PlanActions) {
   const first = shift(day, -weekday(day))
   const [reset, setReset] = useState<string>()
+  const [full, showFull] = useState(false)
+  const light = day === today && easy && !full ? easy : undefined
   return (
     <>
       <div className="page-title row">
@@ -622,16 +630,30 @@ export function Week({
             </button>
           </div>
           <DayPickerDays first={first} day={day} select={select} today={today} />
-          <LibraryButton open={() => library({ date: day })} />
-          <details className="compact-help">
-            <summary>Editing this date only</summary>
-            <p>Drag to move a block. Tap to edit or pin it. Use Routines to change every week.</p>
-          </details>
+          {day === today && easy && (
+            <div className="easy-strip">
+              <span className="flex">
+                <Leaf size={17} /> Easy mode
+              </span>
+              <button className="text-button" onClick={() => showFull(!full)}>
+                {full ? 'Show essentials' : 'Edit full day'}
+              </button>
+            </div>
+          )}
+          {!light && (
+            <>
+              <LibraryButton open={() => library({ date: day })} />
+              <details className="compact-help">
+                <summary>Editing this date only</summary>
+                <p>Drag to move a block. Tap to edit or pin it. Use Routines to change every week.</p>
+              </details>
+            </>
+          )}
           <div className="row">
             <button className="text-button" onClick={() => select(today)}>
               Go to today
             </button>
-            {(data.dates[day] || data.monthly?.some((rule) => rule.except?.includes(day))) && (
+            {!light && (data.dates[day] || data.monthly?.some((rule) => rule.except?.includes(day))) && (
               <button
                 className="text-button"
                 onClick={() =>
@@ -645,15 +667,20 @@ export function Week({
           </div>
         </section>
         <section>
-          <div className="row section-heading">
+          <div className="row section-heading task-heading">
             <h2>{longDate(day)}</h2>
-            <Add action={() => edit({ date: day })} />
+            {!light && (
+              <div className="flex">
+                <SelectTasksButton open={() => selectTasks(day)} />
+                <Add action={() => edit({ date: day })} />
+              </div>
+            )}
           </div>
           <BlockList
-            blocks={getDay(data, day)}
+            blocks={getDay(light ?? data, day)}
             currentId={day === today ? currentId : undefined}
             edit={(block) => edit({ date: day, block })}
-            reorder={(bs) => save({ date: day }, bs)}
+            reorder={light ? undefined : (bs) => save({ date: day }, bs)}
             toggle={toggle}
             done={data.done[day]}
           />
@@ -669,10 +696,13 @@ export function Routines({
   save,
   rule,
   library,
+  selectTasks,
+  clear,
   endMonthly,
   change,
   now,
 }: {
+  clear: () => void
   endMonthly: (target: EditTarget) => void
   rule: (w?: WindowRule) => void
   change: (w: WindowRule) => void
@@ -714,9 +744,12 @@ export function Routines({
           ))}
         </section>
         <section>
-          <div className="row section-heading">
+          <div className="row section-heading task-heading">
             <h2>Weekly routine</h2>
-            <Add action={() => edit({ repeat: day })} />
+            <div className="flex">
+              <SelectTasksButton open={() => selectTasks(day)} />
+              <Add action={() => edit({ repeat: day })} />
+            </div>
           </div>
           <DayPicker values={[day]} select={setDay} />
           <p className="explain">
@@ -758,6 +791,9 @@ export function Routines({
             edit={(block) => edit({ repeat: day, block })}
             reorder={(bs) => save({ repeat: day }, bs)}
           />
+          <button className="text-button danger clear-schedules" onClick={clear}>
+            <Trash2 size={16} /> Clear all schedules
+          </button>
         </section>
       </div>
     </>

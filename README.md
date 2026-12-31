@@ -85,7 +85,13 @@ Open the **Activity library** from **Today → Quick start**, **Week**, **Routin
 - **Weekly** repeats on selected weekdays or every day. Turn on **Include customized dates** to add it to dates that already have separate plans.
 - **Monthly** repeats from the first date. An activity set for the 31st runs on the last day of shorter months, then returns to the 31st. Future pins and checkmarks take priority. End a series under **Routines → Monthly routines**.
 
-Open a block and tap **Delete** to preview the affected days. Choose one date (one recurring weekday in **Routines**), the rest of the week through Sunday or all matching occurrences from that day forward. In **Routines**, the last two options start today. Bulk changes preserve pinned and completed activities. To undo, use **Settings → Previous plan** before the next schedule edit.
+## Remove tasks or start over
+
+- **One activity** — Open a block and tap **Delete**. Choose one date, the rest of this week or all matching occurrences from that day forward. In **Routines**, the first option changes one repeating weekday and the last two start today. Removing matching occurrences skips pinned and completed activities.
+- **Several tasks** — Tap **Select** in **Today**, **Week** or **Routines**. Check tasks or use **Select all** for the displayed day. Switch days to add to your selection. **Review removal** shows everything you picked, including any pinned or completed tasks. Confirm to remove those dates only, or those repeating weekdays if you started in **Routines**. Customized dates keep their own plans when the weekly routine changes.
+- **All schedules** — In **Settings** or **Routines**, choose **Clear all schedules**. This clears weekly tasks, monthly repeats and custom dates, including past dates and pinned tasks. You can also clear phone-free windows. Your activity library, preferences and completion stats stay on this device.
+
+Each confirmation saves one recovery copy. To undo the entire change, open **Settings → Previous plan → Use previous copy** before your next schedule edit and confirm the restore.
 
 ## Save your own activities
 
@@ -94,6 +100,14 @@ Open **Activity library → New activity**. Choose a name, category, activity ty
 Your saved activities appear above the suggestions. Tap one to schedule it once, weekly or monthly. Use the pencil to edit or remove it. Changes affect future uses of that template. Existing calendar entries stay in place.
 
 Saved activities are local to the device and included in **Settings → Back up**. To transfer just those activities, import the file and choose **Activity library only**. This replaces the destination’s saved activities and preserves its schedule.
+
+## Take an easy day
+
+Tap **Easy mode** under the Today banner. Daymark keeps pinned commitments and picks up to one remaining walk (15 minutes), one work block (25 minutes) and one scheduled gym visit. A shorter activity stays short. Work includes a focus sprint or café visit. The first available block with at least five minutes left wins. A checkmark or upcoming pin in that category already counts. An empty plan stays empty.
+
+For a quieter day, tap **Leave today open** or **Keep pins only**. **Show essentials** brings back the short list. Running timers, phone-free windows and bedtime still apply. In **Week**, tap **Edit full day** to see everything you scheduled. Edits and checkmarks apply to the original tasks.
+
+**Exit easy mode** restores the full view immediately. Easy mode stays on this device through reloads and ends at local midnight. It leaves your routine, backup and undo history intact. New calendar and widget exports use the lighter schedule. Resend the widget plan to update an existing Lock Screen copy.
 
 ## Protect commitments and restart a day
 

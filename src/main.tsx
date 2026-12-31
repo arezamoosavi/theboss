@@ -14,6 +14,7 @@ import {
   minutes,
   current,
   finishTimer,
+  getDay,
   sprintLimit,
   dateKey,
   duration,
@@ -28,6 +29,7 @@ import { SoundButton, useSound, type Mixer } from './sound/player'
 import { Routines, Week, type EditTarget } from './planning'
 import { Insights, Recovery } from './options'
 import { rescueDay, undoRescue } from './rescue'
+import { useEasyDay } from './easy'
 import { toggleDone } from './insights'
 import { beginTimer, changeWindow, editSchedule } from './commands'
 import { openPlan, type Saved } from './storage'
@@ -36,6 +38,7 @@ import './style.css'
 import { usePlayerLabel, useWidgetExport } from './lockscreen/preferences'
 import { Dialogs, type Dialog } from './dialogs'
 import { Today, Banner } from './today'
+import type { TaskDay } from './recurrence'
 
 type Live = ReturnType<typeof current>
 const tabs = [
@@ -150,7 +153,8 @@ function PlannerApp({ initial, offline }: { initial: Saved; offline: ReturnType<
   const [rescueNote, setRescueNote] = useState('')
 
   const timeout = useRef<number>(0)
-  const status = current(data, now)
+  const easy = useEasyDay(data, now, flash)
+  const status = current(easy.view, now)
   useEffect(() => setRescueNote(''), [today, data.dates, status.scheduled?.id, tab])
   const close = () => show(null)
   const update = (patch: Partial<Data>) => setData((d) => ({ ...d, ...patch }))
@@ -275,9 +279,17 @@ function PlannerApp({ initial, offline }: { initial: Saved; offline: ReturnType<
   }
   const sprint = () => startSession('focus', sprintLimit, data.sound.withSprints, status.activeBlock)
   const plan = () => show({ name: 'planner' })
-  const edit = (target: EditTarget) => show({ name: 'block', target })
+  const edit = (target: EditTarget) => {
+    // The short slot on Today is a temporary time limit, never an editor default.
+    if (easy.active && target.date === today && target.block) {
+      const block = getDay(data, today).find((b) => b.id === target.block!.id)
+      if (!block) return
+      show({ name: 'block', target: { ...target, block } })
+    } else show({ name: 'block', target })
+  }
   const library = (target: EditTarget) => show({ name: 'library', target })
-  const scheduleProps = { data, today, edit, save, library }
+  const selectTasks = (day: TaskDay) => show({ name: 'select-tasks', day })
+  const scheduleProps = { data, today, edit, save, library, selectTasks }
   const announcement = data.banner && (
     <span className="sr-only" aria-live="polite" aria-atomic="true">
       {status.title + (status.offline && status.title !== 'No phone' ? '. No phone.' : '.')}
@@ -317,6 +329,8 @@ function PlannerApp({ initial, offline }: { initial: Saved; offline: ReturnType<
               sprint,
               rescue,
               rescueNote,
+              easy,
+              edit,
             }}
             dayView={(d) => go('Week', d)}
           />
@@ -324,6 +338,7 @@ function PlannerApp({ initial, offline }: { initial: Saved; offline: ReturnType<
         {tab === 'Week' && (
           <Week
             {...scheduleProps}
+            easy={easy.active ? easy.view : undefined}
             day={date}
             currentId={status.activeBlock?.id}
             select={select}
@@ -334,6 +349,7 @@ function PlannerApp({ initial, offline }: { initial: Saved; offline: ReturnType<
         {tab === 'Routines' && (
           <Routines
             {...scheduleProps}
+            clear={() => show({ name: 'clear' })}
             endMonthly={(target) => show({ name: 'delete', target, seriesOnly: true })}
             rule={(entry) => show({ name: 'window', entry })}
             change={(w) => windowChange(w, w)}
@@ -348,6 +364,7 @@ function PlannerApp({ initial, offline }: { initial: Saved; offline: ReturnType<
         <Dialogs
           {...{
             dialog,
+            liveData: easy.view,
             show,
             close,
             data,

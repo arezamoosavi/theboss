@@ -8,6 +8,8 @@ import {
   Expand,
   Headphones,
   LifeBuoy,
+  Leaf,
+  Wind,
   Minimize2,
   Pin,
   Play,
@@ -30,11 +32,12 @@ import {
   type Data,
   type current,
 } from './model'
-import { BlockList, LiveTiming, SmartphoneOff } from './shared'
+import { BlockList, LiveTiming, SelectTasksButton, SmartphoneOff } from './shared'
 import { SoundButton, type Mixer } from './sound/player'
 import { hasAudio, mixName } from './sound/catalog'
 import { LibraryButton } from './library'
-import { PlanButton } from './planning'
+import { PlanButton, type EditTarget } from './planning'
+import type { EasyMode } from './easy'
 import { canUndoRescue } from './rescue'
 import type { Dialog } from './dialogs'
 import './today.css'
@@ -221,6 +224,8 @@ export function Today({
   dayView,
   rescue,
   rescueNote,
+  easy,
+  edit,
   update,
   toggle,
   end,
@@ -237,13 +242,18 @@ export function Today({
   dayView: (d: string) => void
   rescue: (undo: boolean) => void
   rescueNote: string
+  easy: EasyMode
+  edit: (target: EditTarget) => void
   update: (d: Partial<Data>) => void
   toggle: (day: string, id: string) => void
   end: () => void
 }) {
   const [expandedDay, expand] = useState<string>()
-  const day = expandedDay ?? status.nextDay
+  const day = expandedDay ?? (status.upcoming.length ? status.nextDay : today)
   const undo = canUndoRescue(data, today)
+  const essentials = easy.active
+    ? getDay(easy.view, today).filter((b) => b.end > minutes(now) && !data.done[today]?.includes(b.id))
+    : []
   const all = !!expandedDay
   const list = all ? getDay(data, day) : status.upcoming.slice(0, 5)
   return (
@@ -253,7 +263,13 @@ export function Today({
           <h1>Today</h1>
           <span>{longDate(today)}</span>
         </div>
-        <PlanButton plan={() => show({ name: 'planner' })} />
+        {easy.active ? (
+          <button className="outline plan-button" onClick={() => easy.change('normal')}>
+            <Undo2 size={16} /> Exit easy mode
+          </button>
+        ) : (
+          <PlanButton plan={() => show({ name: 'planner' })} />
+        )}
       </div>
       <div className="today-layout">
         <div className="current-column">
@@ -285,111 +301,168 @@ export function Today({
               </button>
             </div>
           )}
-          {(!status.session || undo) && (
+          {easy.active ? (
+            <div className="easy-strip">
+              <div className="flex" role="status">
+                <Leaf size={18} />
+                <strong>
+                  Easy mode<small>Today only</small>
+                </strong>
+              </div>
+              {easy.active.open ? (
+                <button className="text-button" onClick={() => easy.change('essentials')}>
+                  Show essentials
+                </button>
+              ) : (
+                essentials.some((b) => !b.pinned && b.id !== status.session?.source?.id) && (
+                  <button className="text-button" onClick={() => easy.change('open')}>
+                    {essentials.some((b) => b.pinned) ? 'Keep pins only' : 'Leave today open'}
+                  </button>
+                )
+              )}
+            </div>
+          ) : (
             <div className="reset-strip">
               <button
-                className="text-button"
+                className="text-button easy-entry"
                 onClick={() => {
                   expand(undefined)
-                  rescue(undo)
+                  easy.change('essentials')
                 }}
               >
-                {undo ? (
-                  <>
-                    <Undo2 size={17} /> Undo rescue
-                  </>
-                ) : (
-                  <>
-                    <LifeBuoy size={17} /> Rescue my day
-                  </>
-                )}
+                <Leaf size={17} /> Easy mode
               </button>
-              <span role="status">
-                {rescueNote ||
-                  (undo
-                    ? data.banner
-                      ? 'Today adjusted · Pins and bedtime kept'
-                      : status.message
-                    : 'Today only · Keeps pins and bedtime')}
-              </span>
+              {(!status.session || undo) && (
+                <button
+                  className="text-button"
+                  onClick={() => {
+                    expand(undefined)
+                    rescue(undo)
+                  }}
+                >
+                  {undo ? (
+                    <>
+                      <Undo2 size={17} /> Undo rescue
+                    </>
+                  ) : (
+                    <>
+                      <LifeBuoy size={17} /> Rescue my day
+                    </>
+                  )}
+                </button>
+              )}
+              {(rescueNote || undo) && (
+                <span role="status">
+                  {rescueNote || (data.banner ? 'Pins and bedtime kept' : status.message)}
+                </span>
+              )}
             </div>
           )}
         </div>
-        <section className="agenda">
-          <div className="row section-heading">
-            <h2>
-              {day === today ? (
-                all ? (
-                  'Full day'
+        {easy.active ? (
+          <section className="agenda easy-agenda">
+            <h2>{essentials.length ? 'Today’s essentials' : 'The rest of today is open'}</h2>
+            {essentials.length ? (
+              <BlockList
+                blocks={essentials}
+                currentId={status.activeBlock?.id}
+                toggle={(id) => toggle(today, id)}
+                edit={(block) => edit({ date: today, block })}
+              />
+            ) : (
+              <div className="open-day">
+                <Wind size={27} strokeWidth={1.6} />
+                <p>
+                  {status.evening
+                    ? 'Let the day wind down. Put your phone away and pick up a book.'
+                    : 'Nothing to catch up on. Put the phone down and enjoy a little time outside.'}
+                </p>
+              </div>
+            )}
+            <p className="easy-caption">
+              Your usual plan returns tomorrow. Pins, phone-free time and bedtime stay in place.
+            </p>
+          </section>
+        ) : (
+          <section className="agenda">
+            <div className="row section-heading">
+              <h2>
+                {day === today ? (
+                  all ? (
+                    'Full day'
+                  ) : (
+                    'Up next'
+                  )
                 ) : (
-                  'Up next'
-                )
-              ) : (
-                <>
-                  {day === shift(today, 1) ? 'Tomorrow' : 'Next day'}
-                  <small className="list-date">
-                    {shortDate(day)}, {day.slice(0, 4)}
-                  </small>
-                </>
-              )}
-            </h2>
-            <div className="flex">
-              <button className="text-button" onClick={() => expand(all ? undefined : day)}>
-                {all ? 'Show upcoming' : 'View full day'}
-                <ArrowRight size={16} />
+                  <>
+                    {day === shift(today, 1) ? 'Tomorrow' : 'Next day'}
+                    <small className="list-date">
+                      {shortDate(day)}, {day.slice(0, 4)}
+                    </small>
+                  </>
+                )}
+              </h2>
+              <div className="flex">
+                <button className="text-button" onClick={() => expand(all ? undefined : day)}>
+                  {all ? 'Show upcoming' : 'View full day'}
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+            </div>
+            <DayLine data={data} day={day} now={day === today ? now : undefined} />
+            <BlockList
+              blocks={list}
+              currentId={day === today ? status.activeBlock?.id : undefined}
+              resumeAt={all ? undefined : status.resumeAt}
+              done={data.done[day]}
+              toggle={(id) => toggle(day, id)}
+              edit={(block) => edit({ date: day, block })}
+            />
+            <div className="row list-foot">
+              <button
+                className="text-button"
+                onClick={() => show({ name: 'block', target: { date: day } })}
+              >
+                <Plus size={17} />
+                Add block
+              </button>
+              <SelectTasksButton open={() => show({ name: 'select-tasks', day })} />
+              <button className="text-button" onClick={() => dayView(day)}>
+                Edit schedule
+                <ChevronRight size={16} />
               </button>
             </div>
+          </section>
+        )}
+      </div>
+      {!easy.active && (
+        <section className="quick">
+          <div className="row section-heading">
+            <h2>Quick start</h2>
+            <LibraryButton open={() => show({ name: 'library', target: { date: today } })} />
           </div>
-          <DayLine data={data} day={day} now={day === today ? now : undefined} />
-          <BlockList
-            blocks={list}
-            currentId={day === today ? status.activeBlock?.id : undefined}
-            resumeAt={all ? undefined : status.resumeAt}
-            done={data.done[day]}
-            toggle={(id) => toggle(day, id)}
-            edit={(block) => show({ name: 'block', target: { date: day, block } })}
-          />
-          <div className="row list-foot">
-            <button
-              className="text-button"
-              onClick={() => show({ name: 'block', target: { date: day } })}
-            >
-              <Plus size={17} />
-              Add block
-            </button>
-            <button className="text-button" onClick={() => dayView(day)}>
-              Edit schedule
-              <ChevronRight size={16} />
-            </button>
+          <div className="tiles">
+            {quick.map(([kind, name, length]) => (
+              <button
+                className={'tile ' + kind}
+                key={kind}
+                style={{ backgroundImage: 'url(/' + kind + '.webp)' }}
+                onClick={() => show({ name: 'quick', kind, length })}
+              >
+                <b>{name}</b>
+                <span>{length} min</span>
+                <i>
+                  <Play size={13} fill="currentColor" strokeWidth={1.5} />
+                </i>
+              </button>
+            ))}
+          </div>
+          <div className="daily">
+            <img alt="" src="/mark.svg" width="25" height="25" />
+            <span>A little time outside beats another scroll.</span>
           </div>
         </section>
-      </div>
-      <section className="quick">
-        <div className="row section-heading">
-          <h2>Quick start</h2>
-          <LibraryButton open={() => show({ name: 'library', target: { date: today } })} />
-        </div>
-        <div className="tiles">
-          {quick.map(([kind, name, length]) => (
-            <button
-              className={'tile ' + kind}
-              key={kind}
-              style={{ backgroundImage: 'url(/' + kind + '.webp)' }}
-              onClick={() => show({ name: 'quick', kind, length })}
-            >
-              <b>{name}</b>
-              <span>{length} min</span>
-              <i>
-                <Play size={13} fill="currentColor" strokeWidth={1.5} />
-              </i>
-            </button>
-          ))}
-        </div>
-        <div className="daily">
-          <img alt="" src="/mark.svg" width="25" height="25" />
-          <span>A little time outside beats another scroll.</span>
-        </div>
-      </section>
+      )}
     </>
   )
 }

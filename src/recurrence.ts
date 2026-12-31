@@ -15,6 +15,8 @@ import {
   type Data,
   type Monthly,
 } from './model'
+import { editSchedule } from './commands'
+import { captureCompletions } from './insights'
 import type { EditTarget } from './planning'
 
 export type Pattern = 'once' | 'weekly' | 'monthly'
@@ -130,6 +132,73 @@ function matches(a: Block, b: Block) {
   return a.start === b.start && a.end === b.end
 }
 
+function rememberOmission(
+  data: Data,
+  omissions: NonNullable<Data['omissions']>,
+  key: string,
+  b: Block,
+  day?: string,
+) {
+  // A regenerated default has a new ID but the same slot. A kept weekly
+  // edit has a stable ID, including activities added from the library.
+  const hidden = omissions[key] ?? []
+  const { id, slot, kind, title } = b
+  if (
+    slot !== undefined &&
+    !hidden.some((h) => 'slot' in h && h.slot === slot && h.kind === kind && h.title === title)
+  )
+    omissions[key] = [...hidden, { slot, kind, title }]
+  if (
+    day &&
+    (slot === undefined || b.edited) &&
+    data.routine[weekday(day)].some((r) => r.id === id && matches(r, b)) &&
+    !hidden.some((h) => 'id' in h && h.id === id && h.kind === kind && h.title === title)
+  )
+    omissions[key] = [...(omissions[key] ?? []), { id, kind, title }]
+}
+
+// An ID can be shared across weekdays and calendar dates. Selection always
+// refers to a particular row within its original day.
+export type TaskDay = string | number
+export type TaskSelection = Map<TaskDay, Set<string>>
+
+export function tasksFor(data: Data, day: TaskDay) {
+  return typeof day === 'number' ? data.routine[day] : getDay(data, day)
+}
+
+export function removeSelected(data: Data, today: string, selection: TaskSelection): Data {
+  const omissions = { ...data.omissions }
+  let next = data
+  for (const [day, ids] of selection) {
+    if (!ids.size) continue
+    const rows = tasksFor(next, day)
+    const keep = rows.filter((b) => !ids.has(b.id))
+    if (keep.length === rows.length) continue
+    const date = typeof day === 'string' ? day : undefined
+    for (const b of rows) {
+      if (ids.has(b.id)) rememberOmission(data, omissions, date ?? 'w' + day, b, date)
+    }
+    // Materialize the visible day in one pass so removing a monthly overlay
+    // and either half of a split block cannot bring back a hidden task.
+    next = editSchedule(next, today, typeof day === 'number' ? { repeat: day } : { date: day }, keep)
+  }
+  return next === data ? data : { ...next, omissions }
+}
+
+export function clearSchedules(data: Data, includeWindows: boolean): Data {
+  return {
+    ...captureCompletions(data),
+    routine: everyDay.map(() => []),
+    dates: {},
+    hours: {},
+    monthly: undefined,
+    omissions: undefined,
+    rescue: undefined,
+    windows: includeWindows ? [] : data.windows,
+    session: data.session?.source ? null : data.session,
+  }
+}
+
 // Build the exact preview and the change together. Confirmation writes
 // this as a single plan edit so one checkpoint restores the whole set.
 export function deleteActivity(data: Data, today: string, target: EditTarget, range: DeleteRange) {
@@ -150,23 +219,7 @@ export function deleteActivity(data: Data, today: string, target: EditTarget, ra
         skipped.push(label)
         return true
       }
-      // A regenerated default has a new ID but the same slot. A kept weekly
-      // edit has a stable ID, including activities added from the library.
-      const hidden = omissions[key] ?? []
-      const { id, slot, kind, title } = b
-      if (
-        slot !== undefined &&
-        !hidden.some((h) => 'slot' in h && h.slot === slot && h.kind === kind && h.title === title)
-      )
-        omissions[key] = [...hidden, { slot, kind, title }]
-      if (
-        day &&
-        range !== 'future' &&
-        (slot === undefined || b.edited) &&
-        data.routine[weekday(day)].some((r) => r.id === id && matches(r, b)) &&
-        !hidden.some((h) => 'id' in h && h.id === id && h.kind === kind && h.title === title)
-      )
-        omissions[key] = [...(omissions[key] ?? []), { id, kind, title }]
+      rememberOmission(data, omissions, key, b, range === 'future' ? undefined : day)
       labels.push(label)
       return false
     })

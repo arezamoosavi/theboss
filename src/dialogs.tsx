@@ -23,12 +23,13 @@ import { BlockEditor, Planner, WindowEditor, type EditTarget } from './planning'
 import { Reminders, Settings, UsageLog } from './options'
 import { ActivityLibrary } from './library'
 import type { LibraryEdits } from './idea-editor'
-import { DeleteActivity } from './delete'
-import { addActivity, deleteActivity } from './recurrence'
+import { ClearSchedules, DeleteActivity, SelectTasks } from './delete'
+import { addActivity, clearSchedules, deleteActivity, removeSelected, type TaskDay } from './recurrence'
 import { WidgetSetup } from './lockscreen/WidgetSetup'
 
 export type Dialog =
-  | { name: 'planner' | 'settings' | 'reminders' | 'widget' | 'status' | 'expand' | 'sound' }
+  | { name: 'planner' | 'settings' | 'reminders' | 'widget' | 'status' | 'expand' | 'sound' | 'clear' }
+  | { name: 'select-tasks'; day: TaskDay }
   | { name: 'window'; entry?: WindowRule }
   | { name: 'log'; day: string }
   | { name: 'block' | 'library'; target: EditTarget }
@@ -110,6 +111,7 @@ function Start({
 type Device = ReturnType<typeof useDevice>
 type DialogProps = {
   dialog: Dialog
+  liveData: Data
   show: (d: Dialog) => void
   close: () => void
   data: Data
@@ -131,6 +133,7 @@ type DialogProps = {
 }
 export function Dialogs({
   dialog,
+  liveData,
   show,
   close,
   data,
@@ -153,11 +156,17 @@ export function Dialogs({
   const settingsProps = { data, update, close }
   const store: LibraryEdits['store'] = (library) => setData((d) => ({ ...d, library }))
   const reminders = () => show({ name: 'reminders' })
+  async function remove(change: (data: Data) => Data, message: string) {
+    const ok = await setData(change)
+    close()
+    flash(ok ? message : 'Change is temporary. Back up in Settings.')
+  }
   return (
     <>
       {dialog.name === 'settings' && (
         <Settings
           {...settingsProps}
+          clear={() => show({ name: 'clear' })}
           offlineStatus={offlineStatus}
           replace={async (d, selective) => {
             if (!(await replace(d, selective))) return false
@@ -170,9 +179,9 @@ export function Dialogs({
       )}
       {dialog.name === 'sound' && <SoundPanel mixer={mixer} scene={status.scene} close={close} />}
       {dialog.name === 'reminders' && (
-        <Reminders {...settingsProps} widget={() => show({ name: 'widget' })} />
+        <Reminders {...settingsProps} data={liveData} widget={() => show({ name: 'widget' })} />
       )}
-      {dialog.name === 'widget' && <WidgetSetup data={data} close={close} />}
+      {dialog.name === 'widget' && <WidgetSetup data={liveData} close={close} />}
       {dialog.name === 'planner' && (
         <Planner
           data={data}
@@ -207,17 +216,30 @@ export function Dialogs({
           }}
         />
       )}
+      {dialog.name === 'select-tasks' && (
+        <SelectTasks
+          {...{ data, close }}
+          start={dialog.day}
+          confirm={(selection) =>
+            remove((d) => removeSelected(d, today, selection), 'Selected tasks removed')
+          }
+        />
+      )}
+      {dialog.name === 'clear' && (
+        <ClearSchedules
+          {...{ data, close }}
+          confirm={(windows) => remove((d) => clearSchedules(d, windows), 'Schedules cleared')}
+        />
+      )}
       {dialog.name === 'delete' && (
         <DeleteActivity
           {...{ data, today, close }}
           target={dialog.target}
           seriesOnly={dialog.seriesOnly}
           cancel={() => (dialog.seriesOnly ? close() : edit(dialog.target))}
-          confirm={async (range) => {
-            const ok = await setData((d) => deleteActivity(d, today, dialog.target, range).data)
-            close()
-            flash(ok ? 'Activity removed' : 'Change is temporary. Back up in Settings.')
-          }}
+          confirm={(range) =>
+            remove((d) => deleteActivity(d, today, dialog.target, range).data, 'Activity removed')
+          }
         />
       )}
       {dialog.name === 'block' && (

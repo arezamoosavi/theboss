@@ -13,6 +13,7 @@ import {
   GripVertical,
   Heart,
   Leaf,
+  ListChecks,
   Moon,
   Pin,
   Plus,
@@ -192,6 +193,13 @@ export function Add({ action, label = 'Add block' }: { action: () => void; label
     <button className="text-button" onClick={action}>
       <Plus size={18} />
       {label}
+    </button>
+  )
+}
+export function SelectTasksButton({ open }: { open: () => void }) {
+  return (
+    <button className="text-button select-tasks" aria-label="Select tasks" onClick={open}>
+      <ListChecks size={18} /> Select
     </button>
   )
 }

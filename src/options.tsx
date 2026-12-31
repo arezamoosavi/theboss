@@ -41,7 +41,9 @@ export function Settings({
   replace,
   reminders,
   offlineStatus,
+  clear,
 }: SettingsProps & {
+  clear: () => void
   replace: (d: Data, selective?: boolean) => Promise<boolean>
   reminders: () => void
   offlineStatus: string
@@ -74,6 +76,9 @@ export function Settings({
           your plan. Save a backup to On My iPhone to keep a private copy.
         </p>
         <Backups present={data} raw={encode(data)} replace={replace} close={close} />
+        <button className="text-button danger" onClick={clear}>
+          <Trash2 size={16} /> Clear all schedules
+        </button>
         <p className="hint">Build {buildId() ?? 'development'}</p>
       </div>
     </Modal>
