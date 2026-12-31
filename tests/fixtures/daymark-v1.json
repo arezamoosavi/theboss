@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "prefs": {
+    "wake": 450,
+    "bed": 1350,
+    "walk": false,
+    "gym": true,
+    "focus": false,
+    "cafe": false,
+    "outside": true,
+    "quiet": true,
+    "leisure": ["reflect"]
+  },
+  "routine": [
+    [],
+    [],
+    [],
+    [
+      { "id": "custom-walk", "kind": "walk", "title": "Walk to the canal", "message": "Leave phone at home", "offline": false, "start": 461, "end": 493 },
+      { "id": "custom-focus", "kind": "focus", "title": "Write chapter four", "message": "Open the draft", "offline": true, "start": 605, "end": 690 }
+    ],
+    [],
+    [],
+    []
+  ],
+  "dates": {
+    "2027-01-01": [{ "id":"override", "kind":"custom", "title":"New Year swim", "message":"Bring a towel", "offline":true, "start":710,"end":770 }],
+    "2027-01-02": []
+  },
+  "windows": [{ "id":"window", "title":"Quiet mornings", "start":430, "end":560, "enabled":true, "days":[3] }],
+  "done": { "2026-12-31":["custom-walk"] },
+  "session": null,
+  "banner": true,
+  "notices": false,
+  "large": false,
+  "systemFont": true,
+  "usage": {},
+  "visible": {}
+}

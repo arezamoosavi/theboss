@@ -1,1 +1,109 @@
-# theboss
+# Daymark
+
+A private, iPhone-first daily planner. Open it to see one action, a time range and a phone-free cue. Put the phone down as soon as you know what comes next.
+
+[Research and design decisions](docs/research.md) · [Sound research and credits](docs/sound-research.md) · [iPhone setup and reminders](docs/iphone.md) · [Review and improvement plan](docs/review-current.md)
+
+[iPhone preview](docs/iphone.jpg) · [Evening preview](docs/evening.png) · [Focus tracks](docs/focus-tracks.png) · [8D mixer](docs/sounds.png) · [Desktop preview](docs/desktop.jpg)
+
+## Start locally
+
+Use Node.js 22.12 or newer and npm. The app has no API keys, database or account setup.
+
+```sh
+npm ci
+make local
+```
+
+Open [Daymark on port 43169](http://127.0.0.1:43169/). `make local`, `make run` and `make local run` all start one development server. If Daymark is already running there, the command prints the address and exits. If a different app owns the port, startup fails and leaves that app alone. A first run installs the locked dependencies if `node_modules` is missing.
+
+The [production preview on port 49387](http://127.0.0.1:49387/) includes the offline worker. It can run alongside development.
+
+```sh
+make build
+npm run preview
+```
+
+Each port has its own browser storage. If you used the old preview on 43169, the development server retires its worker without deleting your plan. Close old tabs and reopen the address if you see the previous version. To copy a plan between addresses, use **Settings → Back up** at the original address and **Restore** at the new one. Vercel provides a [public HTTPS domain](https://vercel.com/docs/domains/working-with-domains/deploying-and-redirecting). The dedicated ports only apply locally.
+
+## Publish to Vercel
+
+Install the test browsers once with `npx playwright install chromium webkit` on a fresh machine. From the repository root, run the following when you want to publish.
+
+```sh
+make deploy
+```
+
+`make deploy` runs `make build` first. It checks compatibility with saved plans, builds the app locally, stages static files and routes under `artifacts/vercel-app/.vercel/output`, and verifies the staged files against `dist`. It then runs `npm run test:release` in Chromium and iPhone-sized WebKit. A failed check stops the command before Vercel runs. On the first deployment, choose the intended Vercel account and project when prompted. Rebuilds preserve that link. The CLI uploads the [prebuilt output](https://vercel.com/docs/cli/deploy#prebuilt) to production. Run `make build` and `npm run test:release` for the same checks without publishing.
+
+Use the stable HTTPS production address on iPhone. A new hostname, browser profile or separate Home Screen installation may have its own storage. Export a backup before moving. Start the installed app online once, then verify a reload in Airplane Mode. Close old tabs and reopen after a new deployment to activate the updated worker.
+
+### Optional production secrets
+
+If you want to add a secret before the first deployment, run `make build` and then `vercel link --cwd artifacts/vercel-app` once. For a linked project, run `make add-vercel-secret` and enter the name and value at the prompts. The value is hidden and sent to the CLI over standard input. To deliberately replace an existing value, run `make add-vercel-secret OVERWRITE=1`. See [Vercel environment variables](https://vercel.com/docs/cli/env).
+
+Daymark runs entirely in the browser and needs no secrets. This command stores a secret in Vercel production for future server-side use. Local builds do not pull it. Keep private values out of [Vite’s public `VITE_` variables](https://vite.dev/guide/env-and-mode) and static files.
+
+## Keep your edits through releases
+
+Edit **Routines** for a weekly default. **Today** and **Week** create date-specific overrides. A new build reads the saved schedule at the same address. It only creates starter tasks for a fresh installation. Choosing **Use this plan** in the week generator is a separate action that can replace your custom schedule.
+
+- **Before last update** in Settings holds a local copy taken on the first launch of a new production build with existing data. It stays fixed until a different build opens on that device.
+- **Previous plan** holds a separate copy from before the last schedule change or restore. Checkmarks, volume changes and view-time updates alone do not rotate it.
+- Expand either copy to download it or load it for review. **Replace with backup** replaces the whole local record and turns off device alerts. A recovery screen offers a download if the saved format cannot be opened. Keep that file before attempting recovery.
+
+The laptop and phone have separate plans. [Browser storage follows the origin](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage), including the protocol, host and port. Keep using the same installed app or browser profile. Clearing site data, deleting an installation or [storage eviction](https://webkit.org/blog/14403/updates-to-storage-policy/) can remove all local copies. Use **Settings → Back up** for an independent file. Restoring it on another device replaces that device’s data.
+
+The release check uses isolated profiles, a fixed legacy plan and a simulated prior worker. To test against an actual previous release, set `DAYMARK_PREVIOUS_BUILD` to an absolute path to the earlier static build with its own `index.html`, assets and `sw.js` before running `npm run test:release`. Keep that directory outside `dist` and the deployment stage. A future schema change needs an explicit migration in [storage.ts](src/storage.ts) and tests using the existing fixture.
+
+## Make the first plan
+
+1. **Today** has an editable starter day. Use **Plan my week** to choose wake and bed times, answer six yes/no questions and pick one or more leisure activities. Preview each day. Choose whether to start today or tomorrow and repeat weekly.
+2. **Week** changes a single date. Drag the handles or open a block and use the move arrows. A block keeps its duration when moved. Saving an overlapping block replaces only the time it covers. **Use routine** removes the date-specific plan.
+3. **Routines** changes the recurring schedule for a weekday. Add phone-free windows on any combination of weekdays. A window that crosses midnight belongs to the day it starts. The block’s own no-phone option also works independently.
+4. **Quick start** temporarily takes priority. Ending it returns to whatever is scheduled now. The timer never moves later appointments.
+5. The **bell** controls the live banner, optional notifications and calendar export. The **gear** opens text preferences and JSON backup or restore. **Insights** estimates visible time in Daymark and accepts Screen Time entries by hand.
+
+Past dates with checkmarks keep their blocks and sleep hours when you change the routine. An explicit block that runs past bedtime delays the bedtime cue and exported alarm until the block ends. The evening landscape appears from 20:00 until your planned wake time.
+
+The initial plan assumes 07:00–23:00, daytime work on weekdays and a Monday-first week. These are editable examples. All times follow the device clock. Activities stay within a calendar day. The planner supports at least five waking hours with bedtime up to midnight. Overnight phone-free windows and short sessions can cross midnight.
+
+## Start a sound session
+
+During a scheduled focus block, tap **Start 25 min** on the banner. **Add sound** turns on your selected mix for this and future sprints. To change the duration, use the Focus tile under Quick start. A sprint uses its own end time and leaves your regular audio timer in place.
+
+Tap the headphones, choose **Focus**, **8D**, **Rest** or **Active**, then press Play. For a one-tap routine, enable **Play with quick focus sprints**. Your next quick focus session starts your chosen mix and fades it out at the end. Use the pause button in the header or expanded view to avoid opening the mixer again.
+
+**Focus** starts with **Stillwater** for soft keys. Tap **Daybreak** for felt piano or **Ember** for a warmer beat. Switching tracks keeps your timer and background sound in place. Daymark remembers your last choice from these three on this device.
+
+With stereo headphones, **8D** starts Night Train with a quiet wave layer and one orbit every 15 seconds. For less movement, choose **Glass Tide** and **8D motion → Gentle**. You can apply motion to any music or ambience and turn it off without changing the track.
+
+Open **All music & sound settings** for the full library, separate music and ambience levels, 8D motion and pulse controls. To hear only waves, airplane cabin, beach footsteps, rain or colored noise, set **Music → No music**. Optional volume pulses and binaural tones are off by default. Stereo headphones are required for the binaural effect. [Sound research](docs/sound-research.md) explains the evidence, sources and a simple way to compare settings.
+
+The production app saves the planner first, then downloads about 30 MiB of recordings. Check **Settings** for offline readiness. Unchanged recordings are reused across updates. If one layer is unavailable, the others keep playing. Tap **Retry audio** on Today after reconnecting. Browser storage can be evicted. Audio on the Lock Screen depends on iOS and can be interrupted.
+
+## Privacy and alerts
+
+The browser stores versioned JSON under `daymark-v1` in localStorage. It holds the weekly template, specific dates, phone rules, checkmarks, settings, quick session and usage entries. The service worker caches static files, including the illustrations and DM Sans. The app sends no schedule or screen-time fields to a backend. As with other hosted pages, requests for static files reach the host. A browser can clear its site data. Use a private backup location.
+
+The banner stays inside the app. A PWA cannot pin it over other apps, block apps, detect every unlock, or query iPhone Screen Time. Notification delivery while suspended is unreliable. Calendar export creates a separate copy that can sync according to the calendar account. [The iPhone guide](docs/iphone.md) explains the choices.
+
+## Verification
+
+```sh
+npm test
+npm run build
+npx playwright install chromium webkit
+npm run test:e2e
+```
+
+Tests cover schedules, overnight windows, daylight-saving boundaries, quick sessions, backup validation, calendar alarms, planning, reordering, accessibility scans and offline loads with the origin shut down. Audio tests check decoding, signal output, left and right tone frequencies, pause, timers and media actions. Browser tests use local ports 43871 through 43875. Run with the Europe/Amsterdam time zone to exercise European DST transitions in the model tests. WebKit emulation covers layout and interactions. Test installation, audio when locked, notification permissions, calendar imports and Focus behavior on a physical iPhone after publishing.
+
+## Code map
+
+- [Scheduling and data validation](src/model.ts)
+- [Plan compatibility and recovery](src/storage.ts) and [device state, timing, calendar and notifications](src/device.ts)
+- [Today and navigation](src/main.tsx), [planning](src/planning.tsx), [settings and insights](src/options.tsx)
+- [Sound presets](src/sound/catalog.ts), [mixer](src/sound/player.tsx), [spatial motion](src/sound/spatial.ts) and [Web Audio engine](src/sound/engine.ts)
+- [Offline build](scripts/offline.mjs) and [worker](scripts/worker.js)
+- [Web app manifest](public/manifest.webmanifest) and [Vercel configuration](vercel.json)

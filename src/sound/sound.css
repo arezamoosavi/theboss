@@ -1,0 +1,337 @@
+.sound-button,
+.sound-button button,
+.record,
+.level-row,
+.level,
+.studio .sound-layer label,
+.sound-presets {
+  display: flex;
+  align-items: center;
+}
+.sound-button {
+  background: #e8eee8;
+  color: var(--green);
+  border-radius: 26px;
+  margin-right: 8px;
+}
+.sound-button button {
+  height: 39px;
+  padding: 0 14px;
+  gap: 7px;
+  letter-spacing: -0.01em;
+  font-size: 0.88rem;
+  border-radius: 22px;
+}
+.sound-button button + button {
+  border-left: 1px solid #ffffff47;
+  border-radius: 0 22px 22px 0;
+  padding-inline: 12px;
+}
+.sound-button.engaged {
+  background: var(--green);
+  color: white;
+}
+.sound-button span {
+  max-width: 95px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.studio {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sound-presets {
+  gap: 7px;
+}
+.sound-presets button {
+  border: 1px solid #d5dfd9;
+  flex: 1;
+  min-height: 42px;
+  font-size: 0.92rem;
+  border-radius: 22px;
+  gap: 6px;
+}
+.sound-presets button[aria-pressed='true'] {
+  border-color: var(--green);
+}
+.focus-tracks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.focus-tracks button {
+  flex-direction: column;
+  padding: 12px 2px;
+  gap: 3px;
+  border: 1px solid #d5dfd9;
+  border-radius: 16px;
+  line-height: 1.25;
+  font-size: 0.92rem;
+}
+.focus-tracks svg {
+  margin-bottom: 4px;
+  color: #34687b;
+}
+.focus-tracks .daybreak svg {
+  color: #966018;
+}
+.focus-tracks .ember svg {
+  color: #b74925;
+}
+.focus-tracks small {
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+.focus-tracks button[aria-pressed='true'] {
+  border-color: var(--green);
+}
+.focus-tracks button[aria-pressed='true'] svg {
+  color: #ffe1ac;
+}
+.focus-tracks button[aria-pressed='true'] small {
+  color: #eef6f0;
+}
+.customize-mix {
+  justify-content: flex-start;
+  min-height: 44px;
+  font-size: 0.91rem;
+  color: var(--green);
+  text-align: left;
+}
+.customize-mix svg:last-child {
+  margin-left: auto;
+}
+.customize-mix[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+#mix-settings:not([hidden]) {
+  display: grid;
+  gap: 12px;
+}
+@media (max-width: 380px) {
+  .focus-tracks {
+    gap: 5px;
+  }
+  .focus-tracks button {
+    font-size: 0.79rem;
+  }
+  .focus-tracks small {
+    font-size: 0.71rem;
+  }
+}
+.record {
+  position: relative;
+  gap: 13px;
+  border-radius: 19px;
+  color: white;
+  background:
+    linear-gradient(90deg, #0b2a2bdd, #102f2e99 54%, #16383435 80%),
+    url(/summit.webp) center 55% / cover;
+  min-height: 104px;
+  padding: 14px 18px;
+}
+.listen {
+  border-radius: 50%;
+  background: #fffaf0;
+  color: var(--green);
+  width: 50px;
+  height: 50px;
+  flex-shrink: 0;
+}
+.record .icon-btn {
+  margin-left: auto;
+}
+.record strong,
+.record small {
+  display: block;
+  color: white;
+}
+.record strong {
+  font-size: 1.24rem;
+  letter-spacing: -0.04em;
+  margin-bottom: 4px;
+}
+.record.spatial {
+  background:
+    linear-gradient(95deg, #121b3bf7, #332c4dbb 55%, #5a487a38),
+    url(/summit.webp) center 55% / cover;
+}
+.record .spatial-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.73rem;
+  letter-spacing: 0.025em;
+  font-weight: 560;
+  color: #fee7c6;
+  margin-bottom: 3px;
+}
+.studio .level {
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+.level input[type='range'] {
+  appearance: none;
+  min-height: 34px;
+  padding: 0;
+  cursor: pointer;
+  margin: 0;
+  border: none;
+  background: transparent center / 100% 4px no-repeat;
+  flex: 1;
+  min-width: 0;
+}
+.level input::-webkit-slider-thumb {
+  appearance: none;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--green);
+  border: 2px solid var(--paper);
+  box-shadow: 0 1px 3px #153d3933;
+}
+.level input::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--green);
+  border: 2px solid var(--paper);
+}
+.level span {
+  color: var(--muted);
+  font-size: 0.83rem;
+  width: 38px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.level-row {
+  gap: 12px;
+}
+.studio .sound-layer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-top: 1px solid var(--faint);
+  padding-top: 12px;
+}
+.studio .sound-layer label {
+  flex-direction: row;
+  gap: 8px;
+  font-size: 0.94rem;
+}
+.sound-layer label select {
+  width: 65%;
+  margin-left: auto;
+  min-height: 42px;
+  padding-block: 6px;
+}
+.sound-layer .level {
+  padding-left: 26px;
+}
+.sound-layer small {
+  line-height: 1.35;
+  margin-top: 3px;
+}
+.studio .toggle {
+  font-size: 0.92rem;
+}
+.studio details {
+  color: var(--green);
+  font-size: 0.9rem;
+}
+.sprint-sound {
+  border-block: 1px solid var(--faint);
+  padding: 12px 0;
+}
+.large .sound-button span {
+  display: none;
+}
+.large .sound-presets button svg {
+  display: none;
+}
+@media (max-width: 430px) {
+  .sound-presets {
+    gap: 5px;
+  }
+  .sound-presets button {
+    font-size: 0.84rem;
+    gap: 4px;
+  }
+  .sound-presets button:nth-child(2) {
+    flex: 0.78;
+  }
+}
+@media (max-width: 380px) {
+  .sound-presets button svg {
+    display: none;
+  }
+}
+@media (min-width: 761px) and (max-width: 1060px), (max-width: 400px) {
+  .sound-button span {
+    display: none;
+  }
+  .sound-button button {
+    padding-inline: 11px;
+  }
+  .sound-button {
+    margin-right: 2px;
+  }
+}
+@media (min-width: 761px) and (max-width: 940px) {
+  .topbar nav button svg {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  dialog:has(.studio) {
+    width: calc(100% - 24px);
+  }
+}
+@media (max-width: 760px) {
+  .studio {
+    gap: 11px;
+  }
+  .studio .sound-layer {
+    padding-top: 10px;
+  }
+  .studio .sound-layer label {
+    font-size: 0.87rem;
+    gap: 5px;
+  }
+  .sound-layer label select {
+    width: 64%;
+    padding-left: 8px;
+  }
+  .record {
+    padding: 10px 12px;
+    gap: 10px;
+    min-height: 88px;
+  }
+  .record strong {
+    font-size: 1.08rem;
+  }
+  .sound-button.engaged span {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .topbar .tools .icon-btn {
+    width: 36px;
+  }
+  .sound-presets button {
+    font-size: 0.82rem;
+  }
+  .studio .sound-layer label svg {
+    display: none;
+  }
+  .topbar .brand {
+    font-size: 1.2rem;
+    gap: 4px;
+  }
+  .topbar .brand img {
+    width: 26px;
+  }
+}
