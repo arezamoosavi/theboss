@@ -1,5 +1,7 @@
 # Daymark · Second product and code review
 
+> This review records the build before the next round of changes. See the [current guide](../README.md#protect-commitments-and-restart-a-day) for protected planning, day rescue, shorter sprints, weekly Insights and soundscapes. The original findings and test counts below are historical.
+
 **Overall 8/10.** The most successful moment is a glance at [Today](iphone.jpg). The activity, phone rule and finish time fit together. A scheduled sprint takes one tap. The next step is to preserve that simplicity when a day changes, especially when your carefully chosen task competes with the generic sprint timer.
 
 I scored the implementation after the release protections in this review. A 9 means the primary task works with little friction in the tested scenarios. A 7 means a recurring workaround or decision remains. The overall score gives most weight to acting quickly and trusting the plan. These are engineering and design judgments. They do not measure clinical effectiveness or prove a reduction in phone use.

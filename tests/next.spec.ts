@@ -1,0 +1,186 @@
+import { test, expect, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import type { Data } from '../src/model'
+
+const click = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
+const saved = (p: Page): Promise<Data> =>
+  p.evaluate(() => JSON.parse(localStorage.getItem('daymark-v1')!))
+const clock = (p: Page, time: string) => p.clock.setFixedTime(new Date('2026-12-31T' + time + '+01:00'))
+const day = '2026-12-31'
+
+test('three minutes left retains the task and cue in both views, with a matching audio deadline', async ({
+  page,
+}) => {
+  await clock(page, '11:27:19')
+  await page.goto('/mark.svg')
+  await page.evaluate(
+    (raw) => localStorage.setItem('daymark-v1', raw),
+    readFileSync('tests/fixtures/daymark-v1.json', 'utf8'),
+  )
+  await page.goto('/')
+  await click(page, 'Add sound to focus sprints, Stillwater')
+  await click(page, 'Start 3 min')
+  await expect(page.locator('.hero h2')).toHaveText('Write chapter four')
+  await expect(page.locator('.hero')).toContainText('Open the draft')
+  await click(page, 'Focus sounds')
+  await expect(page.getByText('Playing until 11:30')).toBeVisible()
+  await click(page, 'Close dialog')
+  expect((await saved(page)).session?.end).toBe(+new Date('2026-12-31T10:30:00Z'))
+  await page.reload()
+  await click(page, 'Expand banner')
+  await expect(page.locator('.immersive')).toContainText('Write chapter four')
+  await expect(page.locator('.immersive')).toContainText('Open the draft')
+  await click(page, 'Exit focus view')
+  await clock(page, '11:30:00')
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect.poll(async () => (await saved(page)).sprints?.[day]).toBe(1)
+  await page.reload()
+  await click(page, 'Insights')
+  await expect(
+    page.locator('.totals li').filter({ hasText: 'Finished focus timers' }).locator('b'),
+  ).toHaveText('1')
+})
+
+test('a pinned walk and a checked meal survive a new week, even when other edits are replaced', async ({
+  page,
+}) => {
+  await clock(page, '11:00:00')
+  await page.goto('/')
+  await click(page, 'Routines')
+  await page.locator('.block-main').first().click()
+  await page.getByLabel('Title', { exact: true }).fill('Canal before email')
+  await page.getByLabel('Banner message').fill('Look up at the trees.')
+  await page.getByLabel('Starts', { exact: true }).fill('07:07')
+  await page.getByRole('switch', { name: /No phone/ }).click()
+  await page.getByRole('switch', { name: /Pin this time/ }).click()
+  await click(page, 'Save changes')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const pin = (await saved(page)).routine[3][0]
+  expect(pin).toMatchObject({ title: 'Canal before email', pinned: true, offline: false, start: 427 })
+  await page.locator('.block-main').nth(1).click()
+  await page.getByLabel('Starts', { exact: true }).fill('07:30')
+  await expect(page.getByRole('alert')).toContainText('is pinned')
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+  await click(page, 'Close dialog')
+  await click(page, 'Week')
+  await click(page, 'Complete Breakfast')
+  await page.locator('.block-main').nth(2).click()
+  await page.getByLabel('Title', { exact: true }).fill('One quiet moment')
+  await click(page, 'Save changes')
+  await click(page, 'Plan my week')
+  await page.getByLabel('Wake up', { exact: true }).fill('08:00')
+  await click(page, 'Continue')
+  await click(page, 'Preview week')
+  const preview = page.getByRole('region', { name: 'Day preview' })
+  await expect(preview).toContainText('One quiet moment')
+  await page.getByRole('switch', { name: /Keep my edits/ }).click()
+  await expect(preview).not.toContainText('One quiet moment')
+  await expect(preview).toContainText('Canal before email')
+  await click(page, 'Use this plan')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.reload()
+  const d = await saved(page)
+  expect(d.routine[3].find((b) => b.id === pin.id)).toEqual(pin)
+  expect(d.dates[day].find((b) => b.id === pin.id)).toEqual(pin)
+  await click(page, 'Week')
+  await expect(page.getByRole('button', { name: 'Undo completion of Breakfast' })).toBeVisible()
+})
+
+test('a one-tap rescue starts outside, moves the next task and can be undone after reloading', async ({
+  page,
+}) => {
+  await clock(page, '14:30:00')
+  await page.goto('/')
+  await expect(page.locator('.hero.coast h2')).toHaveText('Afternoon walk')
+  await page.waitForFunction(() => localStorage.getItem('daymark-v1') !== null)
+  const original = await saved(page)
+  await click(page, 'Rescue my day')
+  await expect(page.locator('.hero')).toContainText('Walk for 10 minutes')
+  await expect(page.locator('.block-main').first()).toContainText('14:40')
+  await expect(page.locator('.block-main').first()).toContainText('One focused task')
+  await expect(page.locator('.block-main').first()).toContainText('25 min')
+  await page.reload()
+  await expect(page.locator('.hero h2')).toHaveText('Step outside')
+  await click(page, 'Undo rescue')
+  await expect(page.locator('.hero h2')).toHaveText('Afternoon walk')
+  await expect.poll(async () => (await saved(page)).rescue).toBeUndefined()
+  const restored = await saved(page)
+  expect(restored.dates).toEqual(original.dates)
+  expect(restored.routine).toEqual(original.routine)
+  await clock(page, '22:05:00')
+  await page.reload()
+  await click(page, 'Rescue my day')
+  await expect(page.locator('.reset-strip')).toContainText('protected')
+  expect((await saved(page)).dates).toEqual(original.dates)
+})
+
+test('outdoor time can stand alone and overlapping app usage is caught before saving', async ({
+  page,
+}) => {
+  await clock(page, '14:30:00')
+  await page.goto('/')
+  await click(page, 'Week')
+  await click(page, 'Complete Morning walk')
+  await click(page, 'Insights')
+  await expect(page.locator('.walked')).toHaveCount(1)
+  await click(page, 'Log time')
+  await page.getByLabel('Time outside in minutes').fill('42')
+  await click(page, 'Save entry')
+  await expect(page.locator('.big-count')).toHaveText('42 min')
+  await expect.poll(async () => (await saved(page)).outside?.[day]).toBe(42)
+  expect((await saved(page)).usage[day]).toBeUndefined()
+  await click(page, 'Log time')
+  await page.getByLabel('Total screen time in minutes').fill('60')
+  for (const name of ['Maps', 'Books']) {
+    await click(page, 'Add an app')
+    await page.getByLabel('App name').last().fill(name)
+    await page.getByLabel('Minutes', { exact: true }).last().fill('50')
+  }
+  await expect(page.getByRole('alert')).toContainText('overlapping')
+  await expect(page.getByRole('button', { name: 'Save entry' })).toBeDisabled()
+  await page.getByLabel('Minutes', { exact: true }).last().fill('10')
+  await click(page, 'Save entry')
+  await expect(page.getByText(/Books · 10 min/)).toBeVisible()
+  await page.reload()
+  await click(page, 'Insights')
+  await expect(page.locator('.big-count')).toHaveText('42 min')
+})
+
+test('each landscape respects reduced motion and a temporary mix preserves the saved sprint sound', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const [scene, time] of Object.entries({
+    dawn: '07:10',
+    summit: '11:00',
+    coast: '14:30',
+    sunset: '18:15',
+    evening: '22:30',
+  })) {
+    await clock(page, time + ':00')
+    await page.goto('/')
+    const hero = page.locator('.hero.' + scene)
+    await expect(hero).toBeVisible()
+    expect(await hero.evaluate((e) => getComputedStyle(e, '::after').animationName)).toBe('none')
+    expect(
+      await hero.evaluate(async (e) => {
+        const image = new Image()
+        image.src = getComputedStyle(e).backgroundImage.split('"')[1]
+        await image.decode()
+        return image.naturalWidth
+      }),
+    ).toBeGreaterThan(300)
+  }
+  await click(page, 'Focus sounds')
+  await page.locator('.focus-tracks .ember').click()
+  await expect.poll(async () => (await saved(page)).sound.focusMusic).toBe('ember')
+  const mix = (await saved(page)).sound
+  await page.getByRole('button', { name: /Night rain/ }).click()
+  await expect(page.getByText('Playing until 23:00')).toBeVisible()
+  await expect(page.locator('.record strong')).toHaveText('Dusk')
+  await click(page, 'Pause mix')
+  await click(page, 'Resume mix')
+  await click(page, 'Return to my mix')
+  await expect(page.locator('.record strong')).toHaveText('Ember')
+  expect((await saved(page)).sound).toEqual(mix)
+})

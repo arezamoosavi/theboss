@@ -1,0 +1,103 @@
+import {
+  at,
+  clock,
+  current,
+  dateKey,
+  everyDay,
+  getDay,
+  hoursFor,
+  minutes,
+  shift,
+  weekday,
+  type Data,
+} from '../model'
+
+type Live = ReturnType<typeof current>
+
+export function widgetLabel(status: Live, cues = false) {
+  return {
+    title: status.title,
+    phone: status.offline,
+    until: clock(minutes(status.end)),
+    ...(cues && status.message ? { cue: status.message } : {}),
+  }
+}
+
+function windowEdges(data: Data) {
+  return data.windows.filter((w) => w.enabled).flatMap((w) => [w.start, w.end])
+}
+
+// Resolve the effective banner here. The iPhone needs only display rows,
+// never the app backup, activity IDs, window names, history or usage logs.
+function dayRows(data: Data, day: string, cues: boolean) {
+  const { wake, bed } = hoursFor(data, day)
+  const edges = new Set([
+    0,
+    wake,
+    bed,
+    ...windowEdges(data),
+    ...getDay(data, day).flatMap((b) => [b.start, b.end]),
+  ])
+  const rows: (ReturnType<typeof widgetLabel> & { at: number })[] = []
+  for (const minute of [...edges].sort((a, b) => a - b)) {
+    if (minute >= 1440) continue
+    const time = at(day, minute)
+    if (minutes(time) !== minute) continue
+    const label = widgetLabel(current(data, time), cues)
+    const prev = rows.at(-1)
+    if (
+      prev &&
+      prev.title === label.title &&
+      prev.phone === label.phone &&
+      prev.until === label.until &&
+      prev.cue === label.cue
+    )
+      continue
+    rows.push({ at: minute, ...label })
+  }
+  return rows
+}
+
+function timerRows(data: Data, now: Date, cues: boolean) {
+  const { session } = current(data, now)
+  if (!session) return []
+  const today = dateKey(now)
+  const boundaries = [today, shift(today, 1)].flatMap((day) =>
+    [0, ...windowEdges(data)].map((m) => +at(day, m)).filter((t) => t > +now && t < session.end),
+  )
+  return [...new Set([+now, ...boundaries])]
+    .sort((a, b) => a - b)
+    .map((from) => ({
+      from,
+      end: session.end,
+      ...widgetLabel(current(data, new Date(from)), cues),
+    }))
+}
+
+export function widgetPlan(data: Data, now: Date, cues = false) {
+  const today = dateKey(now)
+  // Use a reference Monday to compile the recurring wall-clock schedule
+  // separately from the next seven dates and their customizations.
+  const base = { ...data, dates: {}, hours: {}, done: {}, session: null }
+  const week = everyDay.map((i) => dayRows(base, shift('2024-01-01', i), cues))
+  const planned = { ...data, session: null }
+  const dates: Record<string, ReturnType<typeof dayRows>> = {}
+  for (const i of everyDay) {
+    const day = shift(today, i)
+    const rows = dayRows(planned, day, cues)
+    if (JSON.stringify(rows) !== JSON.stringify(week[weekday(day)])) dates[day] = rows
+  }
+  return {
+    format: 'daymark-widget-1',
+    created: +now,
+    week,
+    dates,
+    timers: timerRows(data, now, cues),
+  }
+}
+
+export function widgetFile(data: Data, cues: boolean) {
+  const text = JSON.stringify(widgetPlan(data, new Date(), cues))
+  if (text.length > 2000000) throw new Error('Plan too large')
+  return new File([text], 'Daymark-widget.txt', { type: 'text/plain' })
+}

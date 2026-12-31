@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="500" viewBox="0 0 1440 500">
+  <title>White sails off a sheltered cove</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#2780a1"/><stop offset=".46" stop-color="#afe6df"/><stop offset=".54" stop-color="#ffedc1"/>
+    </linearGradient>
+    <linearGradient id="sea" x2=".24" y2="1">
+      <stop stop-color="#387e9c"/><stop offset=".47" stop-color="#42b8b2"/><stop offset="1" stop-color="#acdfbb"/>
+    </linearGradient>
+    <linearGradient id="rock" x2=".6" y2="1">
+      <stop stop-color="#346662"/><stop offset="1" stop-color="#13363c"/>
+    </linearGradient>
+    <pattern id="surf" patternUnits="userSpaceOnUse" width="260" height="68">
+      <path d="M22 8h61m9 0h8M113 17h61m9 0h24m-47 8h4M54 33h12m7 0h35m62 9h43m-20 9h51M32 58h95" stroke="#ddfff0" stroke-linecap="round" stroke-width="2.4" opacity=".58"/>
+    </pattern>
+    <g id="boat">
+      <path d="M-52 -9h105L40 1H-30Q-45-1-52-9" fill="#164459"/>
+      <path d="M0 -9V-132" stroke-width="3" stroke="#355463"/>
+      <path d="M-5-124Q-51-59-43-17H-5ZM5-102Q33-52 37-30L5-15Z" fill="#fffae5"/>
+      <path d="M3-129l21 6-21 4Z" fill="#ef793c"/>
+      <path d="M-17 9h37l-9 4h-18zm5 13h8v20Z" fill="#eaffeb" opacity=".6"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1440V500H0Z"/>
+  <g fill="#fff9de">
+    <path d="M720 151q48-19 97-13 9-27 53-19 28-45 82 0 27-9 39 15l90 17Z" opacity=".84"/>
+    <path d="M1050 84q31-13 75-8 22-24 72-13 57-45 120-7l123-5v31zm-357 84 190-5 41 6Z" opacity=".65"/>
+  </g>
+  <path fill="#66a5ae" d="M0 151L607 77 709 145 798 186 901 196 953 227H0ZM1440 124L1260 173 1219 210 1119 227H1440Z"/>
+  <path fill="url(#sea)" d="M0 225H1440V500H0Z"/>
+  <path fill="url(#surf)" d="M0 225H1440V500H0Z"/>
+  <path fill="#30636a" d="M0 0L610 68 644 113 709 137 771 209 854 235 876 250 0 289ZM1440 137L1323 168 1266 200 1183 225 1179 239 1440 247Z"/>
+  <use href="#boat" transform="translate(1042 280) scale(.91)"/>
+  <use href="#boat" transform="translate(1126 239) scale(.32)"/>
+  <path fill="#fff3cd" d="M1190 295Q1575 346 982 446L851 500H1440V288Z"/>
+  <path fill="#edc58b" d="M1265 317Q1469 357 950 482L1044 500H1440V311Z"/>
+  <path fill="none" stroke="#e0fff2" stroke-width="6" d="M1202 301Q1496 340 1015 425M890 449Q1248 376 1239 350"/>
+  <path fill="#955f47" d="M1440 177L1334 196 1294 228 1219 252 1194 291 1273 311 1332 356 1440 383Z"/>
+  <path fill="#d58c59" d="M1274 239L1227 255 1202 291 1250 298ZM1358 228L1305 272 1283 308 1328 336Z"/>
+  <path fill="#708847" d="M1440 152Q1343 152 1291 208L1219 252 1312 239 1410 270 1440 251Z"/>
+  <path fill="url(#rock)" d="M0 12L515 95 690 208 781 222 815 310 921 343 948 392 1110 500H0Z"/>
+  <path fill="#4a7257" d="M0 0L530 58 730 187 781 222 662 213 601 234 527 193 0 302Z"/>
+  <path fill="#183f3b" d="M0 123Q605 262 800 381L991 429 1092 500H0ZM1440 321L1280 371 1096 500H1440Z"/>
+  <g fill="#0c3031">
+    <path d="M0 0H313L524 258 797 366 863 391 966 500H0ZM1440 176Q1372 310 1319 381L1181 500H1440Z"/>
+    <path d="M1279 500Q1246 399 1169 371L1255 408Q1217 357 1219 323L1284 401Q1286 335 1313 297L1309 416 1364 360 1330 500ZM740 410Q741 354 696 240L769 344Q738 262 760 242L816 371 864 325 843 408Z"/>
+  </g>
+  <path d="M973 106q12-4 23 7 11-11 24-9m-85-12q5-2 12 3 4-6 10-6m123 49q7-2 13 3 4-5 10-6" fill="none" stroke="#225666" stroke-width="4" stroke-linecap="round"/>
+</svg>

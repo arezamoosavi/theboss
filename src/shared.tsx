@@ -14,6 +14,7 @@ import {
   Heart,
   Leaf,
   Moon,
+  Pin,
   Plus,
   Sun,
   Target,
@@ -239,7 +240,7 @@ function Item({
   const checked = done?.includes(block.id)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: block.id,
-    disabled: !reorder,
+    disabled: !reorder || !!block.pinned,
   })
   return (
     <li
@@ -247,7 +248,7 @@ function Item({
       className={'block-item' + (checked ? ' checked' : '') + (isDragging ? ' dragging' : '')}
       style={{ transform: CSS.Transform.toString(transform), transition }}
     >
-      {reorder && (
+      {reorder && !block.pinned && (
         <button
           className="grip icon-btn"
           {...attributes}
@@ -263,6 +264,7 @@ function Item({
         <span className="block-copy">
           <span className="block-name">
             {block.title}
+            {block.pinned && <Pin size={15} role="img" aria-label="Pinned" />}
             {block.offline && <SmartphoneOff size={15} aria-label="No phone" />}
             {block.id === currentId && !checked && <small className="now-tag">Now</small>}
           </span>
@@ -304,14 +306,13 @@ export function BlockList(props: ListProps) {
       sensors={sensors}
       collisionDetection={closestCenter}
       onDragEnd={({ active, over }) => {
-        if (over && over.id !== active.id)
-          reorder(
-            move(
-              blocks,
-              blocks.findIndex((b) => b.id === active.id),
-              blocks.findIndex((b) => b.id === over.id),
-            ),
-          )
+        if (!over || over.id === active.id) return
+        const moved = move(
+          blocks,
+          blocks.findIndex((b) => b.id === active.id),
+          blocks.findIndex((b) => b.id === over.id),
+        )
+        if (moved !== blocks) reorder(moved)
       }}
     >
       <SortableContext items={blocks} strategy={verticalListSortingStrategy}>
@@ -322,11 +323,11 @@ export function BlockList(props: ListProps) {
 }
 export function MoveControls({
   index,
-  count,
+  blocks,
   change,
 }: {
   index: number
-  count: number
+  blocks: Block[]
   change: (i: number) => void
 }) {
   return (
@@ -337,7 +338,7 @@ export function MoveControls({
           type="button"
           className="outline icon-btn"
           aria-label="Move earlier"
-          disabled={!index}
+          disabled={!index || blocks[index - 1].pinned}
           onClick={() => change(index - 1)}
         >
           <ArrowUp size={18} />
@@ -346,7 +347,7 @@ export function MoveControls({
           type="button"
           className="outline icon-btn"
           aria-label="Move later"
-          disabled={index >= count - 1}
+          disabled={index >= blocks.length - 1 || blocks[index + 1].pinned}
           onClick={() => change(index + 1)}
         >
           <ArrowDown size={18} />

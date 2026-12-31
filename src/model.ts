@@ -35,6 +35,9 @@ const blockSchema = z
     title: name,
     message: z.string().max(120),
     offline: z.boolean(),
+    pinned: z.boolean().optional(),
+    edited: z.boolean().optional(),
+    slot: start.optional(),
     start,
     end,
   })
@@ -74,7 +77,12 @@ const prefSchema = z
   .refine((p) => p.bed - p.wake >= 300)
 export type Prefs = z.infer<typeof prefSchema>
 const quickSchema = z
-  .strictObject({ kind, start: z.int().nonnegative(), end: z.int().positive() })
+  .strictObject({
+    kind,
+    start: z.int().nonnegative(),
+    end: z.int().positive(),
+    source: blockSchema.optional(),
+  })
   .refine((q) => q.end > q.start)
 export type Session = z.infer<typeof quickSchema>
 const usageSchema = z.strictObject({
@@ -96,6 +104,11 @@ export const dataSchema = z.strictObject({
   windows: z.array(windowSchema),
   done: z.record(z.iso.date(), z.array(id)),
   session: quickSchema.nullable(),
+  sprints: z.record(z.iso.date(), z.int().nonnegative()).optional(),
+  outside: z.record(z.iso.date(), z.int().min(0).max(1440)).optional(),
+  rescue: z
+    .strictObject({ day: z.iso.date(), original: daySchema, fromRoutine: z.boolean() })
+    .optional(),
   sound: soundSchema.default(defaultMix),
   banner: z.boolean(),
   notices: z.boolean(),
@@ -161,7 +174,7 @@ export function generate(p: Prefs, index: number): Block[] {
   function add(m: number, kind: Kind, title?: string, message?: string) {
     const from = scale(m)
     if (day.length) day[day.length - 1].end = from
-    day.push(makeBlock(kind, from, p.bed, title, message))
+    day.push({ ...makeBlock(kind, from, p.bed, title, message), edited: false, slot: m })
   }
   const weekend = index >= 5
   const leisure = p.leisure[index % p.leisure.length]
@@ -246,32 +259,92 @@ export function updateRoutine(data: Data, today: string, index: number, blocks: 
     routine: data.routine.map((bs, i) => (i === index ? blocks : bs)),
   }
 }
-export function applyPlan(data: Data, p: Prefs, today: string, first: string, repeat: boolean): Data {
+// Older backups have no edit marker. Compare their visible fields with the
+// template they came from. A date override stays scoped to that date.
+export function planEdits(data: Data, index: number, date?: string) {
+  const blocks = date ? (data.dates[date] ?? []) : data.routine[index]
+  const original = generate({ ...data.prefs, ...(date ? data.hours[date] : {}) }, index)
+  return blocks.filter(
+    (b) =>
+      b.edited ??
+      !original.some(
+        (o) =>
+          o.kind === b.kind &&
+          o.start === b.start &&
+          o.end === b.end &&
+          o.title === b.title &&
+          o.message === b.message &&
+          o.offline === b.offline,
+      ),
+  )
+}
+// A moved default replaces its old slot. Otherwise a 07:07 pinned walk
+// would get a second, seven-minute walk immediately before it.
+function keepBlocks(base: Block[], kept: Block[]) {
+  if (!kept.length) return base
+  const rest = base.filter(
+    (b) =>
+      !kept.some(
+        (k) =>
+          (b.pinned && b.start < k.end && k.start < b.end) ||
+          (!b.pinned &&
+            !b.edited &&
+            b.slot !== undefined &&
+            (b.slot === k.slot ||
+              (k.slot === undefined && k.kind === b.kind && k.end === b.end && k.start >= b.start))),
+      ),
+  )
+  return kept.reduce(place, rest)
+}
+export function applyPlan(
+  data: Data,
+  p: Prefs,
+  today: string,
+  first: string,
+  repeat: boolean,
+  keep = true,
+): Data {
   const { dates, hours } = repeat
     ? withHistory(data, first)
     : { dates: { ...data.dates }, hours: { ...data.hours } }
-  const done = { ...data.done }
-  const routine = everyDay.map((i) => generate(p, i))
+  const routine = everyDay.map((i) => {
+    const edits = keep ? planEdits(data, i) : []
+    return keepBlocks(
+      generate(p, i),
+      data.routine[i].filter((b) => b.pinned || edits.includes(b)),
+    )
+  })
   if (repeat && first !== today) {
     dates[today] = getDay(data, today)
     hours[today] ??= { wake: data.prefs.wake, bed: data.prefs.bed }
   }
   for (const i of everyDay) {
     const day = shift(first, i)
-    if (repeat) {
-      delete dates[day]
-      delete hours[day]
-    } else {
-      dates[day] = routine[weekday(day)]
-      hours[day] = { wake: p.wake, bed: p.bed }
-    }
-    delete done[day]
+    const index = weekday(day)
+    const edits = keep && data.dates[day] ? planEdits(data, index, day) : []
+    const template = routine[index]
+    // A checked or explicitly pinned date takes precedence over its template.
+    // Flexible edits may not displace a recurring commitment.
+    const overrides = getDay(data, day).filter(
+      (b) =>
+        data.done[day]?.includes(b.id) ||
+        (data.dates[day] &&
+          (b.pinned ||
+            (edits.includes(b) &&
+              !template.some(
+                (t) => t.pinned && (t.id === b.id || (b.start < t.end && t.start < b.end)),
+              )))),
+    )
+    if (repeat) delete hours[day]
+    else hours[day] = { wake: p.wake, bed: p.bed }
+    if (repeat && !overrides.length) delete dates[day]
+    else dates[day] = keepBlocks(template, overrides)
   }
   return {
     ...data,
     dates,
     hours,
-    done,
+    rescue: data.rescue && data.rescue.day < first ? data.rescue : undefined,
     prefs: repeat ? p : data.prefs,
     routine: repeat ? routine : data.routine,
   }
@@ -290,6 +363,23 @@ export function bedtime(data: Data, day: string) {
   }
   return time < at(shift(day, 1), hoursFor(data, shift(day, 1)).wake) ? time : null
 }
+export type Scene = 'evening' | 'summit' | 'dawn' | 'coast' | 'sunset'
+export const sprintLimit = 25
+export function startTimer(kind: Kind, length: number, now: Date, source?: Block): Session | null {
+  const start = +now
+  const stop = start + (source ? Math.min(length, sprintLimit) : length) * 60000
+  if (!source) return { kind, start, end: stop }
+  if (minutes(now) < source.start || minutes(now) >= source.end) return null
+  const end = Math.min(stop, +at(dateKey(now), source.end))
+  return end > start ? { kind, start, end, source } : null
+}
+export function finishTimer(data: Data, time: number): Data {
+  const timer = data.session
+  if (!timer || time < timer.end) return data
+  if (timer.kind !== 'focus') return { ...data, session: null }
+  const day = dateKey(new Date(timer.end - 1))
+  return { ...data, session: null, sprints: { ...data.sprints, [day]: (data.sprints?.[day] ?? 0) + 1 } }
+}
 export function current(data: Data, now: Date) {
   const day = dateKey(now),
     m = minutes(now),
@@ -305,6 +395,7 @@ export function current(data: Data, now: Date) {
     start = new Date(session.start)
     end = new Date(session.end)
     ;[title, message, offline] = habits[session.kind]
+    if (session.source) ({ title, message, offline } = session.source)
   } else if (scheduled && !done) {
     ;({ title, message, offline } = scheduled)
     start = at(day, scheduled.start)
@@ -349,12 +440,26 @@ export function current(data: Data, now: Date) {
   const from = minutes(resume)
   const upcoming = getDay(data, resumeDay).filter((b) => (session ? b.end > from : b.start > from))
   const nextDay = upcoming.length ? resumeDay : shift(resumeDay, 1)
+  const { wake, bed } = hoursFor(data, day)
+  const evening =
+    m >= Math.min(1200, bed) || m < wake || activeBlock?.kind === 'bed' || activeBlock?.slot === 900
+  const scene: Scene = evening
+    ? 'evening'
+    : (session?.kind ?? activeBlock?.kind) === 'focus'
+      ? 'summit'
+      : m < 720
+        ? 'dawn'
+        : m < 1020
+          ? 'coast'
+          : 'sunset'
   return {
     activeBlock,
+    scene,
+    sprintMinutes: Math.min(sprintLimit, left),
     nextDay,
     upcoming: upcoming.length ? upcoming : getDay(data, nextDay),
     resumeAt: session && upcoming.length ? from : undefined,
-    evening: m >= 1200 || m < hoursFor(data, day).wake,
+    evening,
     title,
     message,
     start,
@@ -369,6 +474,7 @@ export function current(data: Data, now: Date) {
 }
 // Carry durations with the activity. Retain the gaps between consecutive positions.
 export function move(blocks: Block[], from: number, to: number) {
+  if (blocks.slice(Math.min(from, to), Math.max(from, to) + 1).some((b) => b.pinned)) return blocks
   const reordered = blocks.slice()
   reordered.splice(to, 0, ...reordered.splice(from, 1))
   let t = blocks[0].start
@@ -377,7 +483,7 @@ export function move(blocks: Block[], from: number, to: number) {
     t += b.end - b.start
     const end = t
     if (blocks[i + 1]) t += blocks[i + 1].start - blocks[i].end
-    return { ...b, start, end }
+    return b.start === start ? b : { ...b, start, end, edited: true }
   })
 }
 // A new block occupies its chosen time. Preserve any uncovered parts of other blocks.

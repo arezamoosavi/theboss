@@ -1787,3 +1787,170 @@ select.compact {
   max-width: 32rem;
   margin: 0 auto;
 }
+
+.hero.dawn {
+  background-image: url(/dawn.svg);
+}
+.hero.coast {
+  background-image: url(/coast.svg);
+}
+.hero.sunset {
+  background-image: url(/sunset.svg);
+  background-color: #1b233b;
+}
+.sunset .track > div {
+  background: linear-gradient(90deg, #ff9779, #ffda94);
+}
+@media (min-width: 761px) {
+  .hero:is(.dawn, .coast, .sunset):before {
+    background: linear-gradient(90deg, #091f2ac7 0%, #0c2628a1 36%, transparent 64%);
+  }
+  .hero:is(.dawn, .coast, .sunset, .evening).immersive {
+    background-position: 78% center;
+  }
+}
+@media (max-width: 760px) {
+  .hero.sunset:not(.immersive):before {
+    background: linear-gradient(
+      #121535aa,
+      transparent 90px,
+      transparent 112px,
+      #1b233bdd 185px,
+      #1b233b 225px
+    );
+  }
+  .hero.sunset.immersive:before {
+    background: linear-gradient(#121535aa, transparent 20%, transparent 34vh, #1b233b 62vh);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero:after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    background: radial-gradient(ellipse at 74% 44%, #fff8cc36, transparent 35%);
+    animation: passing-light 4.5s ease-in-out both;
+  }
+  .hero.evening:after {
+    background: radial-gradient(ellipse at 74% 40%, #dbdfff1a, transparent 35%);
+  }
+  @keyframes passing-light {
+    from {
+      opacity: 0;
+      transform: translateX(-9%);
+    }
+    42% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: translateX(6%);
+    }
+  }
+}
+.reset-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 46px;
+  font-size: 0.84rem;
+  color: var(--muted);
+  padding: 4px 2px 0;
+}
+.reset-strip button {
+  flex: none;
+  min-height: 42px;
+}
+.reset-strip + .columns {
+  margin-top: 11px;
+}
+.compact-help,
+.plan-edits {
+  font-size: 0.89rem;
+  color: var(--green);
+}
+.plan-edits p {
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+.block-name svg[aria-label='Pinned'] {
+  color: var(--green);
+}
+.outdoors {
+  background: linear-gradient(145deg, #e8f0df 25%, #d1e8df);
+  color: #1c4942;
+  border-radius: 17px;
+  padding: 20px;
+}
+.outdoors span,
+.outdoors b {
+  font-size: 0.9rem;
+}
+.walk-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: 24px 0 12px;
+  gap: 4px;
+  text-align: center;
+  font-size: 0.73rem;
+  font-weight: 600;
+}
+.walk-days i {
+  display: block;
+  background: #ffffffb3;
+  height: 8px;
+  border-radius: 10px;
+  margin-top: 5px;
+}
+.walk-days .walked {
+  background: #236359;
+}
+.totals {
+  list-style: none;
+  padding: 0;
+}
+.totals li {
+  border-bottom: 1px solid var(--faint);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.95rem;
+  min-height: 44px;
+}
+.totals svg {
+  width: 18px;
+  height: 18px;
+  color: var(--green);
+}
+.totals b {
+  margin-left: auto;
+}
+.outcomes p {
+  font-size: 0.84rem;
+}
+@media (max-width: 860px) {
+  .windows-panel {
+    order: 2;
+  }
+  .week-grid:has(.windows-panel) {
+    gap: 24px;
+  }
+}
+@media (max-width: 760px) {
+  .reset-strip {
+    justify-content: space-between;
+    font-size: 0.78rem;
+    gap: 8px;
+  }
+  .reset-strip span {
+    text-align: right;
+  }
+  .reset-strip + .columns {
+    margin-top: 6px;
+  }
+  .outdoors {
+    padding: 16px;
+  }
+}

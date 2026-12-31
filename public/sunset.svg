@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="500" viewBox="0 0 1440 500">
+  <title>Golden hour at the lighthouse</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#544c80"/><stop offset=".23" stop-color="#db7879"/><stop offset=".43" stop-color="#ffac62"/><stop offset=".56" stop-color="#ffdf91"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#ff9e59"/><stop offset=".36" stop-color="#c1646e"/><stop offset="1" stop-color="#413968"/>
+    </linearGradient>
+    <linearGradient id="beam"><stop stop-color="#fff5a8" stop-opacity="0"/><stop offset="1" stop-color="#fff5a8" stop-opacity=".67"/></linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#fffbd0"/><stop offset=".34" stop-color="#ffcf66" stop-opacity=".89"/><stop offset="1" stop-color="#ffa44d" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="ripples" width="256" height="60" patternUnits="userSpaceOnUse">
+      <path d="M5 8h64m9 0h8M141 14h81M162 26h36M60 33h12m7 0h49m66 5h46M25 51h92" stroke="#ffe0a0" stroke-linecap="round" stroke-width="2.6" opacity=".56"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1440V500H0Z"/>
+  <circle fill="url(#halo)" cx="945" cy="235" r="290"/>
+  <circle fill="#fff6bb" cx="945" cy="235" r="70"/>
+  <path fill="#fcb185" opacity=".8" d="M610 163l70-10 159 6 35 6zm201-60 61-6 34-9 114 6 68 13zm236 74 203-17 109 5 81-9v21z"/>
+  <path fill="#cc7066" d="M695 203l74-9 177 9-77 4zm312 15 114-9 90 10-122 5z" opacity=".59"/>
+  <path fill="#915777" d="M0 63L638 129 785 216 823 218 898 275H0ZM1440 134L1329 185 1289 189 1231 239 1220 268 1042 275 1440 304Z"/>
+  <path fill="url(#water)" d="M0 273H1440V500H0Z"/>
+  <path fill="url(#ripples)" d="M0 273H1440V500H0Z"/>
+  <path fill="#ffda86" d="M877 277h132l-46 6 27 3-97 5 37 4-59 8 96 4-61 7 117 5-79 4-35 6 66 8-88 5 78 7-44 4 25 8-37 5 122 10-70 3-40 7 78 3-65 9 22 5-56 8 107 7-55-1-26 7-20 1-28 4 100 8-30 4-44 9h-49l-12-10 19-4-40-7 11-11 38-9-53-5 34-20-20-14 40-7-27-6 22-11-67-18 20-9-11-8 39-3-31-8 22-8-35-9z" opacity=".8"/>
+  <path fill="#664569" d="M0 0L529 140 631 161 731 238 834 294 0 364ZM1440 127L1300 261 1209 291 1151 303 1440 339Z"/>
+  <path fill="url(#beam)" d="M794 79L1140 147V160L793 177Z"/>
+  <g transform="translate(1146 154)">
+    <path d="M-23 128L-13 13H14L23 128Z" fill="#ffdc90"/>
+    <path d="M0 13H14L23 128H-2L3 41Z" fill="#744062"/>
+    <path fill="#b04b45" d="M-17 48H17L19 69H-19Z"/>
+    <path fill="#372f51" d="M-25 7H25V13H-25ZM-16 7V-11H16V7ZM-22-11L-2-26V-34H2V-26L22-11ZM-9 33V24H-4V33ZM-10 95V84H-5V95ZM-50 128V106H-13V128ZM-57 107L-34 91-11 107Z"/>
+    <path fill="#fffac9" d="M-12-8H-3V4H-12ZM0-8H10V4H0ZM-42 111H-35V119H-42Z"/>
+    <path fill="none" stroke="#372f51" stroke-width="3" d="M-22 8V-3H22V8"/>
+  </g>
+  <path fill="#382f52" d="M1440 182L1312 221 1230 265 1197 264 1155 272 1091 273 1074 296 1071 329 1028 351 1040 355 1010 371 1076 387 1152 421 1440 453Z"/>
+  <path fill="#22253f" d="M1440 208L1294 291 1218 307 1120 359 1054 385 1143 440 908 500H1440ZM0 0H291L675 206 709 283 754 305 807 387 865 421 1069 500H0Z"/>
+  <path fill="#141e36" d="M0 0H183Q533 123 685 339T966 500H0ZM1440 280L1287 365 1231 442 1033 500H1440Z"/>
+  <path d="M787 147q11-3 20 5 6-9 16-10m-3 26q6-2 12 4 4-6 11-7m8-33q7-2 14 4 3-7 11-7" fill="none" stroke="#593455" stroke-width="4" stroke-linecap="round"/>
+</svg>

@@ -4,7 +4,17 @@ A private, iPhone-first daily planner. Open it to see one action, a time range a
 
 [Research and design decisions](docs/research.md) · [Sound research and credits](docs/sound-research.md) · [iPhone setup and reminders](docs/iphone.md) · [Review and improvement plan](docs/review-current.md)
 
-[iPhone preview](docs/iphone.jpg) · [Evening preview](docs/evening.png) · [Focus tracks](docs/focus-tracks.png) · [8D mixer](docs/sounds.png) · [Desktop preview](docs/desktop.jpg)
+| [Pinned week](docs/preview.png)                                 | [Short sprint](docs/short.png)                              | [Rescue my day](docs/rescue.png)                      | [Insights](docs/summary.png)                                             |
+| --------------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------ |
+| ![Weekly preview with a protected canal walk](docs/preview.png) | ![Three minutes left to write chapter four](docs/short.png) | ![Walk first, then one focused task](docs/rescue.png) | ![Outdoor minutes and checkmarks from an example week](docs/summary.png) |
+
+[Morning](docs/dawn.png) · [Sunset](docs/sunset.png) · [Evening](docs/evening.png) · [Focus tracks](docs/focus-tracks.png) · [8D mixer](docs/sounds.png) · [Desktop](docs/desktop.jpg)
+
+## iPhone Lock Screen
+
+Open **Bell → Lock Screen widget** to preview your current state and set up the [Scriptable companion](docs/iphone.md#show-the-current-activity-on-your-lock-screen). Daymark stays on Vercel. The widget uses a local copy of the week and running timer. Send another copy after changes. iOS controls refresh timing.
+
+[Preview the Lock Screen setup](docs/widget.png) · [Read the companion code](src/lockscreen/Daymark.js)
 
 ## Start locally
 
@@ -34,7 +44,7 @@ Install the test browsers once with `npx playwright install chromium webkit` on 
 make deploy
 ```
 
-`make deploy` runs `make build` first. It checks compatibility with saved plans, builds the app locally, stages static files and routes under `artifacts/vercel-app/.vercel/output`, and verifies the staged files against `dist`. It then runs `npm run test:release` in Chromium and iPhone-sized WebKit. A failed check stops the command before Vercel runs. On the first deployment, choose the intended Vercel account and project when prompted. Rebuilds preserve that link. The CLI uploads the [prebuilt output](https://vercel.com/docs/cli/deploy#prebuilt) to production. Run `make build` and `npm run test:release` for the same checks without publishing.
+`make deploy` runs `make build` first. It runs the unit tests including compatibility with saved plans, builds the app locally, stages static files and routes under `artifacts/vercel-app/.vercel/output`, and verifies the staged files against `dist`. It then runs `npm run test:release` in Chromium and iPhone-sized WebKit. A failed check stops the command before Vercel runs. On the first deployment, choose the intended Vercel account and project when prompted. Rebuilds preserve that link. The CLI uploads the [prebuilt output](https://vercel.com/docs/cli/deploy#prebuilt) to production. Run `make build` and `npm run test:release` for the same checks without publishing.
 
 Use the stable HTTPS production address on iPhone. A new hostname, browser profile or separate Home Screen installation may have its own storage. Export a backup before moving. Start the installed app online once, then verify a reload in Airplane Mode. Close old tabs and reopen after a new deployment to activate the updated worker.
 
@@ -46,7 +56,7 @@ Daymark runs entirely in the browser and needs no secrets. This command stores a
 
 ## Keep your edits through releases
 
-Edit **Routines** for a weekly default. **Today** and **Week** create date-specific overrides. A new build reads the saved schedule at the same address. It only creates starter tasks for a fresh installation. Choosing **Use this plan** in the week generator is a separate action that can replace your custom schedule.
+Edit **Routines** for a weekly default. **Today** and **Week** create date-specific overrides. A new build reads the saved schedule at the same address. It only creates starter tasks for a fresh installation. **Use this plan** deliberately rebuilds flexible time. **Keep my edits** starts on when the preview detects custom blocks. Turning it off lets the planner replace unpinned, unfinished edits in scope. Review edited blocks before applying. Deleted blocks can return when you generate a new plan.
 
 - **Before last update** in Settings holds a local copy taken on the first launch of a new production build with existing data. It stays fixed until a different build opens on that device.
 - **Previous plan** holds a separate copy from before the last schedule change or restore. Checkmarks, volume changes and view-time updates alone do not rotate it.
@@ -59,7 +69,7 @@ The release check uses isolated profiles, a fixed legacy plan and a simulated pr
 ## Make the first plan
 
 1. **Today** has an editable starter day. Use **Plan my week** to choose wake and bed times, answer six yes/no questions and pick one or more leisure activities. Preview each day. Choose whether to start today or tomorrow and repeat weekly.
-2. **Week** changes a single date. Drag the handles or open a block and use the move arrows. A block keeps its duration when moved. Saving an overlapping block replaces only the time it covers. **Use routine** removes the date-specific plan.
+2. **Week** changes a single date. Drag the handles or open a block and use the move arrows. A block keeps its duration when moved. Saving an overlapping block replaces only the time it covers. **Use routine** removes the date-specific plan, including its pins, after confirmation.
 3. **Routines** changes the recurring schedule for a weekday. Add phone-free windows on any combination of weekdays. A window that crosses midnight belongs to the day it starts. The block’s own no-phone option also works independently.
 4. **Quick start** temporarily takes priority. Ending it returns to whatever is scheduled now. The timer never moves later appointments.
 5. The **bell** controls the live banner, optional notifications and calendar export. The **gear** opens text preferences and JSON backup or restore. **Insights** estimates visible time in Daymark and accepts Screen Time entries by hand.
@@ -68,9 +78,27 @@ Past dates with checkmarks keep their blocks and sleep hours when you change the
 
 The initial plan assumes 07:00–23:00, daytime work on weekdays and a Monday-first week. These are editable examples. All times follow the device clock. Activities stay within a calendar day. The planner supports at least five waking hours with bedtime up to midnight. Overnight phone-free windows and short sessions can cross midnight.
 
+## Protect commitments and restart a day
+
+Open a block and turn on **Pin this time**. Use **Routines** for a weekly commitment or **Week** for one date. Pinning protects its time, title, banner message and phone rule. Dragging stops at pins. Unpin a conflicting block before scheduling over it. You can still edit a pin directly.
+
+The week preview shows pins and checkmarks. Completed blocks remain on their original date. A date-specific pin or completion takes priority over a conflicting recurring pin on that date. The repeating pin still applies in other weeks. Use **Settings → Previous plan** before the next schedule edit to recover a whole plan.
+
+Tap **Rescue my day** on Today for a short walk followed by one task when work is available. After 20:00 the first step is a quiet pause. Only the unfinished, flexible stretch before the next protected block changes. Pins, completed blocks, meals, gym, custom appointments, wind-down and sleep stay fixed. A timer or a protected block already in progress takes priority. If fewer than five minutes are available, take a breath and leave the plan alone.
+
+**Undo rescue** restores today even after a reload. It is available on that date until you edit or replan it, or check off a block that undo would change. A rescue does not change the weekly routine.
+
+## Read the last seven days
+
+**Insights** shows walks, days with a walk, reading, focus and phone-free blocks from your checkmarks. A phone-free block means a no-phone rule covered it. Timers that reach the end count separately. Ending a sprint early does not count it.
+
+Use **Log time** to enter outdoor minutes, screen time or both. Blank days stay unknown. Screen time compares the two most recent logged days. App entries together must fit within that day’s total. Daymark does not collect location or read app usage.
+
 ## Start a sound session
 
-During a scheduled focus block, tap **Start 25 min** on the banner. **Add sound** turns on your selected mix for this and future sprints. To change the duration, use the Focus tile under Quick start. A sprint uses its own end time and leaves your regular audio timer in place.
+During a scheduled focus block, the banner offers up to 25 minutes. Starting at 11:27 with a block ending at 11:30 keeps your title and cue until exactly 11:30. Use the headphones and track name next to **Start** to include your mix. The sprint and its audio share a deadline. Use **Quick start → Focus** to explicitly run a different duration.
+
+The banner follows the day from dawn to coast, sunset and night. Daytime focus uses the mountain scene. The light effect respects reduced motion. In **Sounds**, **Morning light**, **Afternoon shore**, **Last light** and **Night rain** are optional mixes for the current activity. Stop a scene to return to your saved mix.
 
 Tap the headphones, choose **Focus**, **8D**, **Rest** or **Active**, then press Play. For a one-tap routine, enable **Play with quick focus sprints**. Your next quick focus session starts your chosen mix and fades it out at the end. Use the pause button in the header or expanded view to avoid opening the mixer again.
 
@@ -101,9 +129,10 @@ Tests cover schedules, overnight windows, daylight-saving boundaries, quick sess
 
 ## Code map
 
-- [Scheduling and data validation](src/model.ts)
+- [Scheduling and data validation](src/model.ts), [rescue](src/rescue.ts) and [weekly summary](src/insights.ts)
 - [Plan compatibility and recovery](src/storage.ts) and [device state, timing, calendar and notifications](src/device.ts)
 - [Today and navigation](src/main.tsx), [planning](src/planning.tsx), [settings and insights](src/options.tsx)
+- [Lock Screen setup](src/lockscreen/WidgetSetup.tsx), [schedule export](src/lockscreen/schedule.ts) and [Scriptable widget](src/lockscreen/Daymark.js)
 - [Sound presets](src/sound/catalog.ts), [mixer](src/sound/player.tsx), [spatial motion](src/sound/spatial.ts) and [Web Audio engine](src/sound/engine.ts)
 - [Offline build](scripts/offline.mjs) and [worker](scripts/worker.js)
 - [Web app manifest](public/manifest.webmanifest) and [Vercel configuration](vercel.json)

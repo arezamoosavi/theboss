@@ -12,6 +12,8 @@ import {
   Expand,
   EyeOff,
   Headphones,
+  LifeBuoy,
+  Undo2,
   Minimize2,
   Pencil,
   Play,
@@ -25,6 +27,9 @@ import {
 import {
   clock,
   current,
+  finishTimer,
+  sprintLimit,
+  startTimer,
   dateKey,
   duration,
   getDay,
@@ -55,6 +60,8 @@ import {
   type EditTarget,
 } from './planning'
 import { Insights, Recovery, Reminders, Settings, UsageLog } from './options'
+import { rescueDay, undoRescue, canUndoRescue } from './rescue'
+import { WidgetSetup } from './lockscreen/WidgetSetup'
 import { openPlan, type Saved } from './storage'
 import '@fontsource-variable/dm-sans'
 import './style.css'
@@ -67,7 +74,7 @@ const tabs = [
 ] as const
 type Tab = (typeof tabs)[number][0]
 type Dialog =
-  | { name: 'planner' | 'settings' | 'reminders' | 'status' | 'expand' | 'sound' }
+  | { name: 'planner' | 'settings' | 'reminders' | 'widget' | 'status' | 'expand' | 'sound' }
   | { name: 'window'; entry?: WindowRule }
   | { name: 'log'; day: string }
   | { name: 'block'; target: EditTarget }
@@ -142,7 +149,7 @@ function Banner({
 }) {
   return (
     <section
-      className={'hero' + (full ? ' immersive' : '') + (status.evening ? ' evening' : '')}
+      className={'hero ' + status.scene + (full ? ' immersive' : '')}
       aria-label="Current activity"
     >
       <div className="hero-tools">
@@ -192,7 +199,7 @@ function Banner({
         {status.activeBlock?.kind === 'focus' && (
           <div className="sprint-actions">
             <button className="sprint-start" onClick={sprint}>
-              <Play size={16} fill="currentColor" /> Start 25 min
+              <Play size={16} fill="currentColor" /> Start {status.sprintMinutes} min
             </button>
             {hasAudio(mixer.mix) && (
               <button
@@ -202,7 +209,8 @@ function Banner({
                 onClick={() => mixer.change({ withSprints: !mixer.mix.withSprints })}
               >
                 <Headphones size={17} />
-                {mixer.mix.withSprints ? mixName(mixer.mix) : 'Add sound'}
+                {mixName(mixer.mix)}
+                {mixer.mix.withSprints ? <Check size={14} /> : <Plus size={14} />}
               </button>
             )}
           </div>
@@ -255,6 +263,8 @@ function Today({
   today,
   show,
   dayView,
+  rescue,
+  rescueNote,
   update,
   toggle,
   end,
@@ -268,12 +278,15 @@ function Today({
   today: string
   show: (d: Dialog) => void
   dayView: (d: string) => void
+  rescue: (undo: boolean) => void
+  rescueNote: string
   update: (d: Partial<Data>) => void
   toggle: (day: string, id: string) => void
   end: () => void
 }) {
   const [expandedDay, expand] = useState<string>()
   const day = expandedDay ?? status.nextDay
+  const undo = canUndoRescue(data, today)
   const all = !!expandedDay
   const list = all ? getDay(data, day) : status.upcoming.slice(0, 5)
   return (
@@ -308,6 +321,35 @@ function Today({
           <button className="text-button" onClick={mixer.retry}>
             Retry audio
           </button>
+        </div>
+      )}
+      {(!status.session || undo) && (
+        <div className="reset-strip">
+          <button
+            className="text-button"
+            onClick={() => {
+              expand(undefined)
+              rescue(undo)
+            }}
+          >
+            {undo ? (
+              <>
+                <Undo2 size={17} /> Undo rescue
+              </>
+            ) : (
+              <>
+                <LifeBuoy size={17} /> Rescue my day
+              </>
+            )}
+          </button>
+          <span role="status">
+            {rescueNote ||
+              (undo
+                ? data.banner
+                  ? 'Today adjusted · Pins and bedtime kept'
+                  : status.message
+                : 'Today only · Keeps pins and bedtime')}
+          </span>
         </div>
       )}
       <div className="columns">
@@ -458,8 +500,11 @@ function PlannerApp({ initial, offlineStatus }: { initial: Saved; offlineStatus:
   const [date, select] = useState(today)
   const [dialog, show] = useState<Dialog | null>(null)
   const [info, setInfo] = useState('')
+  const [rescueNote, setRescueNote] = useState('')
+
   const timeout = useRef<number>(0)
   const status = current(data, now)
+  useEffect(() => setRescueNote(''), [today, data.dates, status.scheduled?.id, tab])
   const close = () => show(null)
   const update = (patch: Partial<Data>) => setData((d) => ({ ...d, ...patch }))
   const activityId = status.session
@@ -485,11 +530,18 @@ function PlannerApp({ initial, offlineStatus }: { initial: Saved; offlineStatus:
     document.documentElement.classList.toggle('system-font', data.systemFont)
   }, [data.large, data.systemFont])
   useEffect(() => {
-    if (data.session && data.session.end <= +now) {
-      update({ session: null })
+    if (!data.session) return
+    const finish = () => {
+      const time = Date.now()
+      if (time < data.session!.end) return
+      void setData((d) => finishTimer(d, time))
       flash('Session finished. Your plan has resumed.')
     }
-  }, [now, data.session])
+    const delay = data.session.end - Date.now()
+    if (delay <= 0) return finish()
+    const timer = window.setTimeout(finish, Math.min(delay, 2147483647))
+    return () => clearTimeout(timer)
+  }, [data.session, status.session])
   useEffect(() => {
     if (dialog?.name !== 'expand') return
     const key = (e: KeyboardEvent) => {
@@ -519,7 +571,7 @@ function PlannerApp({ initial, offlineStatus }: { initial: Saved; offlineStatus:
       else delete dates[t.date]
       const hours = { ...data.hours }
       if (!blocks) delete hours[t.date]
-      ok = await update({ dates, hours })
+      ok = await update({ dates, hours, rescue: data.rescue?.day === t.date ? undefined : data.rescue })
     } else if (t.repeat !== undefined && blocks) {
       ok = await setData(updateRoutine(data, today, t.repeat, blocks))
     }
@@ -543,15 +595,27 @@ function PlannerApp({ initial, offlineStatus }: { initial: Saved; offlineStatus:
     close()
     flash('Your plan has resumed.')
   }
-  function startSession(kind: Kind, n: number, sound: boolean) {
-    const start = Date.now()
-    const end = start + n * 60000
-    if (kind === 'focus') mixer.startSprint(end, sound)
-    update({ session: { kind, start, end } })
+  function rescue(undo: boolean) {
+    if (undo) {
+      void setData((d) => undoRescue(d, today))
+      flash('Your original day is back.')
+      return
+    }
+    const result = rescueDay(data, new Date())
+    if (result.data === data) return setRescueNote(result.message)
+    void setData(result.data)
+    window.scrollTo(0, 0)
+  }
+  function startSession(kind: Kind, n: number, sound: boolean, source?: Block) {
+    const now = new Date()
+    const session = startTimer(kind, n, now, source)
+    if (!session || (source && current(data, now).activeBlock?.id !== source.id)) return
+    if (kind === 'focus') mixer.startSprint(session.end, sound)
+    update({ session })
     close()
     window.scrollTo(0, 0)
   }
-  const sprint = () => startSession('focus', 25, data.sound.withSprints)
+  const sprint = () => startSession('focus', sprintLimit, data.sound.withSprints, status.activeBlock)
   const plan = () => show({ name: 'planner' })
   const edit = (target: EditTarget) => show({ name: 'block', target })
   const scheduleProps = { data, today, edit, save }
@@ -583,7 +647,7 @@ function PlannerApp({ initial, offlineStatus }: { initial: Saved; offlineStatus:
         {tab === 'Today' && (
           <Today
             key={today}
-            {...{ data, status, today, show, update, toggle, end, mixer, sprint }}
+            {...{ data, status, today, show, update, toggle, end, mixer, sprint, rescue, rescueNote }}
             dayView={(d) => go('Week', d)}
           />
         )}
@@ -622,8 +686,11 @@ function PlannerApp({ initial, offlineStatus }: { initial: Saved; offlineStatus:
           reminders={reminders}
         />
       )}
-      {dialog?.name === 'sound' && <SoundPanel mixer={mixer} close={close} />}
-      {dialog?.name === 'reminders' && <Reminders {...settingsProps} />}
+      {dialog?.name === 'sound' && <SoundPanel mixer={mixer} scene={status.scene} close={close} />}
+      {dialog?.name === 'reminders' && (
+        <Reminders {...settingsProps} widget={() => show({ name: 'widget' })} />
+      )}
+      {dialog?.name === 'widget' && <WidgetSetup data={data} close={close} />}
       {dialog?.name === 'planner' && (
         <Planner
           data={data}
@@ -659,11 +726,15 @@ function PlannerApp({ initial, offlineStatus }: { initial: Saved; offlineStatus:
         <UsageLog
           day={dialog.day}
           value={data.usage[dialog.day]}
-          save={(u) => {
+          outside={data.outside?.[dialog.day]}
+          save={(u, minutesOutside) => {
             const usage = { ...data.usage }
+            const outside = { ...data.outside }
+            if (minutesOutside !== undefined) outside[dialog.day] = minutesOutside
+            else delete outside[dialog.day]
             if (u) usage[dialog.day] = u
             else delete usage[dialog.day]
-            update({ usage })
+            update({ usage, outside })
             close()
           }}
           close={close}

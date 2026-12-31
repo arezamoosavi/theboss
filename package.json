@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && node --import tsx --test tests/storage.test.ts && vite build && node scripts/offline.mjs",
+    "build": "tsc --noEmit && npm test && vite build && node scripts/offline.mjs",
     "preview": "vite preview",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",

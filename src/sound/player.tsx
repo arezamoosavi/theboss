@@ -19,7 +19,7 @@ import {
   Target,
 } from 'lucide-react'
 import { Modal, Toggle } from '../shared'
-import { clock, minutes } from '../model'
+import { clock, minutes, type Scene } from '../model'
 import {
   ambience,
   deadline,
@@ -45,7 +45,10 @@ export function useSound(mix: Mix, save: (next: Mix) => void, activityEnd: numbe
   const [until, setUntil] = useState<number | null>(null)
   const [problem, setProblem] = useState('')
   const [sprint, setSprint] = useState(false)
-  const timer = sprint ? 'activity' : mix.timer
+  // A scene is a one-activity listen. Never write it into the saved sprint mix.
+  const [sceneMix, setSceneMix] = useState<Mix | null>(null)
+  const playingMix = sceneMix ?? mix
+  const timer = sprint || sceneMix ? 'activity' : mix.timer
   const player = useRef<SoundEngine | null>(null)
   const previousId = useRef(activityId)
   const expectedMix = useRef(mix)
@@ -54,13 +57,14 @@ export function useSound(mix: Mix, save: (next: Mix) => void, activityEnd: numbe
   function stop() {
     player.current?.dispose()
     player.current = null
+    setSceneMix(null)
     setState('idle')
     setProblem('')
     setSprint(false)
     setUntil(null)
   }
   function play(
-    next = mix,
+    next = playingMix,
     end = state === 'paused' || state === 'error' ? until : deadline(timer, activityEnd, Date.now()),
   ) {
     if (!hasAudio(next)) return
@@ -95,6 +99,12 @@ export function useSound(mix: Mix, save: (next: Mix) => void, activityEnd: numbe
     if (patch.music && isFocusTrack(patch.music)) next.focusMusic = patch.music
     expectedMix.current = next
     save(next)
+    if (sceneMix) {
+      const updated = { ...sceneMix, volume: next.volume }
+      setSceneMix(updated)
+      player.current?.levels(updated)
+      return
+    }
     if (!started) {
       if (state === 'error') stop()
       return
@@ -112,7 +122,19 @@ export function useSound(mix: Mix, save: (next: Mix) => void, activityEnd: numbe
     } else if (active && (mix.music !== next.music || mix.ambience !== next.ambience)) play(next, until)
     else player.current?.levels(next)
   }
+  function playScene(scene: Exclude<Scene, 'summit'>) {
+    const next = {
+      ...mix,
+      ...soundscapes[scene].mix,
+      timer: 'activity' as const,
+      pulse: 'off' as const,
+      motion: 'off' as const,
+    }
+    setSceneMix(next)
+    play(next, activityEnd)
+  }
   function startSprint(end: number, enabled: boolean) {
+    setSceneMix(null)
     if (enabled && hasAudio(mix)) {
       const next = { ...mix, withSprints: true }
       setSprint(true)
@@ -181,7 +203,7 @@ export function useSound(mix: Mix, save: (next: Mix) => void, activityEnd: numbe
       session.metadata = null
     }
   }, [started])
-  const title = mixName(mix)
+  const title = mixName(playingMix)
   useEffect(() => {
     if (!started || !navigator.mediaSession) return
     // Never put private block titles or schedule details on the Lock Screen.
@@ -201,7 +223,9 @@ export function useSound(mix: Mix, save: (next: Mix) => void, activityEnd: numbe
     until,
     timer,
     problem: state === 'paused' ? '' : problem,
-    retry: () => play(mix, until),
+    sceneMix,
+    playScene,
+    retry: () => play(playingMix, until),
     stop,
     change,
     mix,
@@ -273,7 +297,25 @@ function options(values: Record<string, string>) {
     </option>
   ))
 }
-export function SoundPanel({ mixer, close }: { mixer: Mixer; close: () => void }) {
+const soundscapes = {
+  dawn: {
+    name: 'Morning light',
+    mix: { music: 'daybreak', ambience: 'pink', musicLevel: 65, ambienceLevel: 15 },
+  },
+  coast: {
+    name: 'Afternoon shore',
+    mix: { music: 'glass-tide', ambience: 'shore', musicLevel: 50, ambienceLevel: 55 },
+  },
+  sunset: {
+    name: 'Last light',
+    mix: { music: 'calm-1', ambience: 'swell', musicLevel: 55, ambienceLevel: 35 },
+  },
+  evening: {
+    name: 'Night rain',
+    mix: { music: 'sleep-2', ambience: 'rain', musicLevel: 45, ambienceLevel: 40 },
+  },
+} as const
+export function SoundPanel({ mixer, scene, close }: { mixer: Mixer; scene: Scene; close: () => void }) {
   const { mix: m, change, state, active, started, until } = mixer
   const label = active ? 'Pause mix' : state === 'paused' ? 'Resume mix' : 'Play mix'
   const isBinaural = m.pulse.startsWith('ears')
@@ -292,28 +334,35 @@ export function SoundPanel({ mixer, close }: { mixer: Mixer; close: () => void }
   return (
     <Modal title="Focus sounds" close={close}>
       <div className="studio">
-        <div className="sound-presets">
-          {modes.map(([name, Icon]) => {
-            const preset = name === 'Focus' ? { ...presets.Focus, music: m.focusMusic } : presets[name]
-            return (
-              <button key={name} onClick={() => change(preset)} aria-pressed={selectedMode === name}>
-                <Icon size={16} />
-                {name}
-              </button>
-            )
-          })}
-        </div>
-        <div className={'record' + (spatial ? ' spatial' : '')}>
-          <button className="listen" aria-label={label} onClick={mixer.toggle} disabled={!hasAudio(m)}>
+        {!mixer.sceneMix && (
+          <div className="sound-presets">
+            {modes.map(([name, Icon]) => {
+              const preset = name === 'Focus' ? { ...presets.Focus, music: m.focusMusic } : presets[name]
+              return (
+                <button key={name} onClick={() => change(preset)} aria-pressed={selectedMode === name}>
+                  <Icon size={16} />
+                  {name}
+                </button>
+              )
+            })}
+          </div>
+        )}
+        <div className={'record' + (spatial && !mixer.sceneMix ? ' spatial' : '')}>
+          <button
+            className="listen"
+            aria-label={label}
+            onClick={mixer.toggle}
+            disabled={!hasAudio(mixer.sceneMix ?? m)}
+          >
             {active ? <Pause size={22} fill="currentColor" /> : <Play size={22} fill="currentColor" />}
           </button>
           <div aria-live="polite">
-            {spatial && (
+            {spatial && !mixer.sceneMix && (
               <small className="spatial-label">
                 <Headphones size={13} /> {selectedMode === '8D' ? '8D' : 'Custom 8D'} · Headphones
               </small>
             )}
-            <strong>{mixName(m)}</strong>
+            <strong>{mixName(mixer.sceneMix ?? m)}</strong>
             <small>
               {state === 'loading'
                 ? 'Loading audio…'
@@ -348,152 +397,175 @@ export function SoundPanel({ mixer, close }: { mixer: Mixer; close: () => void }
           <Volume2 size={19} />
           <Level label="Master volume" value={m.volume} change={(volume) => change({ volume })} />
         </div>
-        {focus && (
-          <div className="focus-tracks" role="group" aria-label="Focus tracks">
-            {focusKeys.map((id) => {
-              const [title, description] = focusTracks[id].split(' · ')
-              const Icon = focusIcons[id]
-              return (
-                <button
-                  type="button"
-                  key={id}
-                  className={id}
-                  aria-pressed={m.music === id}
-                  onClick={() => chooseMusic(id)}
-                >
-                  <Icon size={20} aria-hidden="true" />
-                  <strong>{title}</strong>
-                  <small>{description}</small>
-                </button>
-              )
-            })}
+        {mixer.sceneMix ? (
+          <div className="stack">
+            <p>Playing for this activity only. Your saved mix is unchanged.</p>
+            <button className="outline" onClick={mixer.stop}>
+              Return to my mix
+            </button>
           </div>
-        )}
-        <button
-          className="customize-mix"
-          aria-expanded={customize}
-          aria-controls="mix-settings"
-          onClick={() => setCustomize(!customize)}
-        >
-          <SlidersHorizontal size={17} />
-          All music &amp; sound settings
-          <ChevronDown size={17} />
-        </button>
-        <div id="mix-settings" hidden={!customize}>
-          <div className="sound-layer">
-            <label>
-              <Music2 size={17} />
-              Music
-              <select value={m.music} onChange={(e) => chooseMusic(e.target.value as Mix['music'])}>
-                <option value="off">{music.off}</option>
-                <optgroup label="Focus">{options(focusTracks)}</optgroup>
-                <optgroup label="More music">{options(otherTracks)}</optgroup>
-              </select>
-            </label>
-            {!musicOff && (
-              <Level
-                label="Music volume"
-                value={m.musicLevel}
-                change={(musicLevel) => change({ musicLevel })}
-              />
+        ) : (
+          <>
+            {scene !== 'summit' && !started && (
+              <button className="play-scene" onClick={() => mixer.playScene(scene)}>
+                <Play size={16} fill="currentColor" />
+                <span>
+                  {soundscapes[scene].name}
+                  <small>
+                    {music[soundscapes[scene].mix.music].split(' · ')[0]} +{' '}
+                    {ambience[soundscapes[scene].mix.ambience].toLowerCase()} · This activity only
+                  </small>
+                </span>
+              </button>
             )}
-          </div>
-          <div className="sound-layer">
-            <label>
-              <Waves size={17} />
-              Ambience
-              <select
-                value={m.ambience}
-                onChange={(e) =>
-                  change({
-                    ambience: e.target.value as Mix['ambience'],
-                    ambienceLevel: m.ambienceLevel || 45,
-                  })
-                }
-              >
-                {options(ambience)}
-              </select>
-            </label>
-            {!ambienceOff && (
-              <Level
-                label="Ambience volume"
-                value={m.ambienceLevel}
-                change={(ambienceLevel) => change({ ambienceLevel })}
-              />
+            {focus && (
+              <div className="focus-tracks" role="group" aria-label="Focus tracks">
+                {focusKeys.map((id) => {
+                  const [title, description] = focusTracks[id].split(' · ')
+                  const Icon = focusIcons[id]
+                  return (
+                    <button
+                      type="button"
+                      key={id}
+                      className={id}
+                      aria-pressed={m.music === id}
+                      onClick={() => chooseMusic(id)}
+                    >
+                      <Icon size={20} aria-hidden="true" />
+                      <strong>{title}</strong>
+                      <small>{description}</small>
+                    </button>
+                  )
+                })}
+              </div>
             )}
-          </div>
-          <div className="sound-layer">
-            <label>
-              <Orbit size={17} />
-              8D motion
-              <select
-                value={m.motion}
-                onChange={(e) => change({ motion: e.target.value as Mix['motion'] })}
-              >
-                {options(motions)}
-              </select>
-            </label>
-            {spatial && musicOff && ambienceOff && (
-              <small>Choose music or ambience to hear motion. Binaural tones stay fixed.</small>
-            )}
-          </div>
-          <div className="sound-layer">
-            <label>
-              <AudioLines size={17} />
-              Pulse
-              <select
-                value={m.pulse}
-                onChange={(e) => change({ pulse: e.target.value as Mix['pulse'] })}
-              >
-                {options(pulses)}
-              </select>
-            </label>
-            {m.pulse !== 'off' && (
-              <small>
-                {isBinaural
-                  ? 'Stereo headphones needed. A different quiet tone goes to each ear.'
-                  : musicOff && ambienceOff
-                    ? 'Choose music or ambience for the pulse to shape.'
-                    : 'Adds a gentle rhythm to the volume of your mix.'}
-              </small>
-            )}
-          </div>
-        </div>
-        <div className="sound-layer">
-          <label>
-            <Timer size={17} />
-            Timer
-            <select
-              value={mixer.timer}
-              onChange={(e) => change({ timer: e.target.value as Mix['timer'] })}
+            <button
+              className="customize-mix"
+              aria-expanded={customize}
+              aria-controls="mix-settings"
+              onClick={() => setCustomize(!customize)}
             >
-              {options(timers)}
-            </select>
-          </label>
-        </div>
-        <Toggle
-          label="Play with quick focus sprints"
-          checked={m.withSprints}
-          change={(withSprints) => change({ withSprints })}
-        />
-        <details>
-          <summary>About 8D and frequencies</summary>
-          <p>
-            8D moves your mix around you in stereo headphones. The time is one full circle. For a subtle
-            effect try Gentle with Glass Tide. Turn motion off if it takes your attention away. Binaural
-            tones stay separate in each ear.
-          </p>
-          <p>
-            Hz measures cycles per second. Pulses vary the volume. Binaural settings play two tones whose
-            pitches differ by the selected rate. A study found a benefit from 16 Hz modulation for some
-            listeners on one attention task. Results vary, and no setting reliably puts your brain into a
-            specific state.
-          </p>
-          <p>
-            Start quietly. Compare a short task with and without sound. Leave pulse off if it’s
-            distracting. Audio can pause when iPhone suspends Daymark.
-          </p>
-        </details>
+              <SlidersHorizontal size={17} />
+              All music &amp; sound settings
+              <ChevronDown size={17} />
+            </button>
+            <div id="mix-settings" hidden={!customize}>
+              <div className="sound-layer">
+                <label>
+                  <Music2 size={17} />
+                  Music
+                  <select value={m.music} onChange={(e) => chooseMusic(e.target.value as Mix['music'])}>
+                    <option value="off">{music.off}</option>
+                    <optgroup label="Focus">{options(focusTracks)}</optgroup>
+                    <optgroup label="More music">{options(otherTracks)}</optgroup>
+                  </select>
+                </label>
+                {!musicOff && (
+                  <Level
+                    label="Music volume"
+                    value={m.musicLevel}
+                    change={(musicLevel) => change({ musicLevel })}
+                  />
+                )}
+              </div>
+              <div className="sound-layer">
+                <label>
+                  <Waves size={17} />
+                  Ambience
+                  <select
+                    value={m.ambience}
+                    onChange={(e) =>
+                      change({
+                        ambience: e.target.value as Mix['ambience'],
+                        ambienceLevel: m.ambienceLevel || 45,
+                      })
+                    }
+                  >
+                    {options(ambience)}
+                  </select>
+                </label>
+                {!ambienceOff && (
+                  <Level
+                    label="Ambience volume"
+                    value={m.ambienceLevel}
+                    change={(ambienceLevel) => change({ ambienceLevel })}
+                  />
+                )}
+              </div>
+              <div className="sound-layer">
+                <label>
+                  <Orbit size={17} />
+                  8D motion
+                  <select
+                    value={m.motion}
+                    onChange={(e) => change({ motion: e.target.value as Mix['motion'] })}
+                  >
+                    {options(motions)}
+                  </select>
+                </label>
+                {spatial && musicOff && ambienceOff && (
+                  <small>Choose music or ambience to hear motion. Binaural tones stay fixed.</small>
+                )}
+              </div>
+              <div className="sound-layer">
+                <label>
+                  <AudioLines size={17} />
+                  Pulse
+                  <select
+                    value={m.pulse}
+                    onChange={(e) => change({ pulse: e.target.value as Mix['pulse'] })}
+                  >
+                    {options(pulses)}
+                  </select>
+                </label>
+                {m.pulse !== 'off' && (
+                  <small>
+                    {isBinaural
+                      ? 'Stereo headphones needed. A different quiet tone goes to each ear.'
+                      : musicOff && ambienceOff
+                        ? 'Choose music or ambience for the pulse to shape.'
+                        : 'Adds a gentle rhythm to the volume of your mix.'}
+                  </small>
+                )}
+              </div>
+            </div>
+            <div className="sound-layer">
+              <label>
+                <Timer size={17} />
+                Timer
+                <select
+                  value={mixer.timer}
+                  onChange={(e) => change({ timer: e.target.value as Mix['timer'] })}
+                >
+                  {options(timers)}
+                </select>
+              </label>
+            </div>
+            <Toggle
+              label="Play with quick focus sprints"
+              checked={m.withSprints}
+              change={(withSprints) => change({ withSprints })}
+            />
+            <details>
+              <summary>About 8D and frequencies</summary>
+              <p>
+                8D moves your mix around you in stereo headphones. The time is one full circle. For a
+                subtle effect try Gentle with Glass Tide. Turn motion off if it takes your attention
+                away. Binaural tones stay separate in each ear.
+              </p>
+              <p>
+                Hz measures cycles per second. Pulses vary the volume. Binaural settings play two tones
+                whose pitches differ by the selected rate. A study found a benefit from 16 Hz modulation
+                for some listeners on one attention task. Results vary, and no setting reliably puts your
+                brain into a specific state.
+              </p>
+              <p>
+                Start quietly. Compare a short task with and without sound. Leave pulse off if it’s
+                distracting. Audio can pause when iPhone suspends Daymark.
+              </p>
+            </details>
+          </>
+        )}
       </div>
     </Modal>
   )

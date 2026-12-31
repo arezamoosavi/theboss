@@ -1,11 +1,20 @@
-import { useState } from 'react'
-import { ArrowRight, Check, ChevronLeft, ChevronRight, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import {
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Pin,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+} from 'lucide-react'
 import {
   applyPlan,
   at,
   clock,
   everyDay,
-  generate,
+  planEdits,
   getDay,
   habits,
   isActive,
@@ -48,7 +57,8 @@ export function BlockEditor({
   const [remove, setRemove] = useState(false)
   const changed = block && JSON.stringify(block) !== JSON.stringify(b)
   const overlap = blocks.filter((x) => x.id !== b.id && b.start < x.end && b.end > x.start)
-  const valid = b.start < b.end
+  const conflict = overlap.find((x) => x.pinned)
+  const valid = b.start < b.end && !conflict
   const index = blocks.findIndex((x) => x.id === b.id)
   return (
     <Modal title={(block ? 'Edit' : 'Add') + ' · ' + scope} close={close}>
@@ -56,14 +66,21 @@ export function BlockEditor({
         className="stack"
         onSubmit={(e) => {
           e.preventDefault()
-          if (valid && b.title.trim()) save(place(blocks, { ...b, title: b.title.trim() }))
+          if (valid && b.title.trim()) save(place(blocks, { ...b, edited: true, title: b.title.trim() }))
         }}
       >
         <label>
           Activity
           <select
             value={b.kind}
-            onChange={(e) => set({ ...makeBlock(e.target.value as Kind, b.start, b.end), id: b.id })}
+            onChange={(e) =>
+              set({
+                ...makeBlock(e.target.value as Kind, b.start, b.end),
+                id: b.id,
+                pinned: b.pinned,
+                slot: b.slot,
+              })
+            }
           >
             {(Object.keys(habits) as Kind[]).map((k) => (
               <option key={k} value={k}>
@@ -96,7 +113,12 @@ export function BlockEditor({
           {...b}
           change={(start, end) => set({ ...b, start, end: end || 1440 })}
         />
-        {!valid ? (
+        {conflict ? (
+          <p role="alert">
+            {conflict.title} is pinned at {clock(conflict.start)}–{clock(conflict.end)}. Choose another
+            time or unpin it first.
+          </p>
+        ) : !valid ? (
           <p role="alert">End this block later on the same day. Midnight means the end of the day.</p>
         ) : (
           !!overlap.length && (
@@ -112,12 +134,14 @@ export function BlockEditor({
           checked={b.offline}
           change={(offline) => set({ ...b, offline })}
         />
-        {block && !changed && blocks.length > 1 && (
-          <MoveControls
-            index={index}
-            count={blocks.length}
-            change={(i) => save(move(blocks, index, i))}
-          />
+        <Toggle
+          label="Pin this time"
+          detail="Keep this block when planning a week or rescuing a day."
+          checked={!!b.pinned}
+          change={(pinned) => set({ ...b, pinned })}
+        />
+        {block && !changed && !block.pinned && blocks.length > 1 && (
+          <MoveControls index={index} blocks={blocks} change={(i) => save(move(blocks, index, i))} />
         )}
         <div className="row modal-actions">
           {block && (
@@ -240,8 +264,47 @@ export function Planner({
   const [repeat, setRepeat] = useState(true)
   const [preview, setPreview] = useState(0)
   const days = everyDay.map((i) => shift(start, i))
+  const [keep, setKeep] = useState(true)
+  const draft = useMemo(
+    () => (step === 2 ? applyPlan(data, p, today, start, repeat, keep) : null),
+    [data, p, today, start, repeat, keep, step],
+  )
+  const changes = useMemo(() => {
+    if (!draft) return []
+    return everyDay.flatMap((offset) => {
+      const day = shift(start, offset)
+      const index = weekday(day)
+      const edits = [...planEdits(data, index), ...planEdits(data, index, day)]
+      return [
+        ...new Set(
+          edits
+            .filter((b) => !b.pinned && !data.done[day]?.includes(b.id))
+            .map(
+              (b) =>
+                weekdays[index] +
+                ' · ' +
+                clock(b.start) +
+                ' ' +
+                b.title +
+                ' · ' +
+                (getDay(draft, day).some(
+                  (x) =>
+                    x.id === b.id &&
+                    x.start === b.start &&
+                    x.end === b.end &&
+                    x.title === b.title &&
+                    x.message === b.message &&
+                    x.offline === b.offline,
+                )
+                  ? 'kept'
+                  : 'changes'),
+            ),
+        ),
+      ]
+    })
+  }, [draft, data, start])
   function finish() {
-    apply(applyPlan(data, p, today, start, repeat), start)
+    if (draft) apply(draft, start)
   }
   return (
     <Modal title="Plan my week" close={close}>
@@ -323,20 +386,36 @@ export function Planner({
               role="region"
               aria-label="Day preview"
             >
-              {generate(p, weekday(days[preview])).map((b) => (
-                <div key={b.start} className="flex">
-                  <span>{clock(b.start)}</span>
-                  <ActivityIcon kind={b.kind} />
-                  {b.title}
-                  {b.offline && <SmartphoneOff size={15} />}
-                </div>
-              ))}
+              {draft &&
+                getDay(draft, days[preview]).map((b) => (
+                  <div key={b.start} className="flex">
+                    <span>{clock(b.start)}</span>
+                    <ActivityIcon kind={b.kind} />
+                    {b.title}
+                    {b.pinned && <Pin size={15} role="img" aria-label="Pinned" />}
+                    {data.done[days[preview]]?.includes(b.id) && (
+                      <Check size={15} role="img" aria-label="Completed" />
+                    )}
+                    {b.offline && <SmartphoneOff size={15} />}
+                  </div>
+                ))}
             </div>
             <Toggle label="Repeat this routine weekly" checked={repeat} change={setRepeat} />
+            {!!changes.length && (
+              <>
+                <Toggle label="Keep my edits" checked={keep} change={setKeep} />
+                <details className="plan-edits">
+                  <summary>Review edited blocks ({changes.length})</summary>
+                  {changes.map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                </details>
+              </>
+            )}
             <p className="hint">
-              This replaces blocks and checkmarks for {shortDate(start)} – {shortDate(days[6])}
-              {repeat ? ' and updates your repeating routine' : ''}. Your phone-free windows stay the
-              same.
+              {shortDate(start)} – {shortDate(days[6])}
+              {repeat ? ' and your weekly routine' : ' only'}. Pins, completed blocks and phone-free
+              windows stay. Date-specific pins and completions take priority.
             </p>
           </>
         )}
@@ -467,10 +546,10 @@ export function Week({
             </button>
           </div>
           <DayPickerDays first={first} day={day} select={select} today={today} />
-          <p>
-            Drag a handle to move a block, or tap one to edit it. Changes here apply to the selected
-            date.
-          </p>
+          <details className="compact-help">
+            <summary>Editing this date only</summary>
+            <p>Drag to move a block. Tap to edit or pin it. Use Routines to change every week.</p>
+          </details>
           <div className="row">
             <button className="text-button" onClick={() => select(today)}>
               Go to today
@@ -522,14 +601,12 @@ export function Routines({
         <h1>Routines</h1>
       </div>
       <div className="week-grid">
-        <section className="panel stack">
+        <section className="panel stack windows-panel">
           <div className="row">
             <h2>Phone-free windows</h2>
             <Add label="Add" action={() => rule()} />
           </div>
-          <p>
-            Keep “No phone” on your banner across activities. Each block can also have its own reminder.
-          </p>
+          <p>These times keep “No phone” on across activities.</p>
           {data.windows.map((w) => (
             <div className="rule row" key={w.id}>
               <button className="rule-details" onClick={() => rule(w)}>

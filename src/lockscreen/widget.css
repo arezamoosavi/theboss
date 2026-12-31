@@ -1,0 +1,125 @@
+.widget-preview {
+  background:
+    linear-gradient(100deg, #0f262fd9, #17243966),
+    url(/dawn.svg) center 52% / cover;
+  color: #fff;
+  padding: 16px 21px 24px;
+  border-radius: 20px;
+}
+.widget-preview > span,
+.widget-guide summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.widget-preview > span {
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+}
+.widget-preview > div {
+  margin: 16px auto 0;
+  width: min(100%, 206px);
+  display: grid;
+  gap: 3px;
+  min-height: 82px;
+  align-content: center;
+  padding: 13px 15px;
+  background: #112e30ad;
+  border: 1px solid #ffffff50;
+  border-radius: 18px;
+  backdrop-filter: blur(8px);
+}
+.widget-preview strong,
+.widget-preview b,
+.widget-preview small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.widget-preview strong {
+  font-size: 1.04rem;
+  letter-spacing: -0.02em;
+}
+.widget-preview b {
+  font-size: 0.87rem;
+  font-weight: 600;
+}
+.widget-preview small {
+  color: #edfff4;
+  font-size: 0.8rem;
+}
+.widget-guide {
+  background: #edf1e9;
+  padding: 0 15px;
+  border-radius: 14px;
+}
+.widget-guide summary {
+  color: var(--green);
+  min-height: 48px;
+  padding-block: 8px;
+  font-weight: 680;
+}
+.widget-guide summary::after {
+  content: '+';
+  margin-left: auto;
+  font-size: 1.2rem;
+}
+.widget-guide[open] summary::after {
+  content: '−';
+}
+.widget-guide summary::-webkit-details-marker {
+  display: none;
+}
+.widget-guide ol {
+  margin: 0 0 16px;
+  padding-left: 22px;
+  font-weight: 450;
+}
+.widget-guide li {
+  padding-left: 4px;
+  margin-top: 12px;
+}
+.widget-guide button {
+  margin-top: 10px;
+  width: 100%;
+  background: #fff;
+}
+.widget-guide textarea {
+  margin-top: 10px;
+}
+.widget-guide p:last-child {
+  padding-bottom: 14px;
+}
+.widget-guide a {
+  color: var(--green);
+  font-weight: 700;
+}
+.widget-setup .widget-note {
+  font-size: 0.86rem;
+}
+.widget-setup .text-button {
+  align-self: center;
+  min-height: 42px;
+}
+.widget-link {
+  justify-content: flex-start;
+  text-align: left;
+  color: var(--green);
+  padding: 10px 13px;
+  border-radius: 14px;
+  background: #e8efe7;
+  min-height: 54px;
+}
+.widget-link svg:last-child {
+  margin-left: auto;
+}
+.widget-link svg {
+  flex: none;
+}
+.widget-link small {
+  display: block;
+  font-weight: 450;
+  margin-top: 2px;
+}

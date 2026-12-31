@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarDays, ChevronRight, Download, LockKeyhole, Plus, Trash2, Upload, X } from 'lucide-react'
 import {
-  current,
-  dateKey,
-  duration,
-  everyDay,
-  shift,
-  shortDate,
-  weekday,
-  weekdays,
-  type Data,
-  type Usage,
-} from './model'
+  BookOpen,
+  Crosshair,
+  Timer,
+  Trees,
+  CalendarDays,
+  ChevronRight,
+  Download,
+  LockKeyhole,
+  Plus,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react'
+import { current, dateKey, duration, shortDate, weekday, weekdays, type Data, type Usage } from './model'
 import { calendar, closeNotice, download, showNotice } from './device'
 import {
   beforeUpdateKey,
@@ -22,7 +24,8 @@ import {
   restore,
   withPlanLock,
 } from './storage'
-import { Modal, Toggle } from './shared'
+import { weekSummary } from './insights'
+import { Modal, Toggle, SmartphoneOff } from './shared'
 type SettingsProps = { data: Data; update: (d: Partial<Data>) => void; close: () => void }
 export function Settings({
   data,
@@ -259,7 +262,7 @@ export function Recovery() {
   )
 }
 
-export function Reminders({ data, update, close }: SettingsProps) {
+export function Reminders({ data, update, close, widget }: SettingsProps & { widget: () => void }) {
   const [msg, message] = useState('')
   const [all, setAll] = useState(false)
   const [pending, setPending] = useState(false)
@@ -294,6 +297,13 @@ export function Reminders({ data, update, close }: SettingsProps) {
   return (
     <Modal title="Banner & reminders" close={close}>
       <div className="stack">
+        <button className="widget-link" onClick={widget} aria-label="Lock Screen widget">
+          <LockKeyhole size={19} />
+          <span>
+            Lock Screen widget<small>Show your current activity on iPhone</small>
+          </span>
+          <ChevronRight size={17} />
+        </button>
         <Toggle
           label="Live banner"
           detail="Show the current activity inside Daymark."
@@ -378,7 +388,8 @@ export function Insights({
   data: Data
   log: (day: string) => void
 }) {
-  const days = everyDay.map((i) => shift(today, i - 6))
+  const stats = weekSummary(data, today)
+  const { days, trend } = stats
   const max = Math.max(60, ...days.map((d) => data.usage[d]?.total ?? 0))
   const visible = data.visible[today] || 0
   return (
@@ -391,22 +402,84 @@ export function Insights({
         </button>
       </div>
       <div className="week-grid">
-        <section className="panel stack">
-          <h2>Time in Daymark</h2>
-          <strong className="big-count">
-            {visible < 60000 ? 'Under 1 min' : duration(Math.round(visible / 60000))}
-          </strong>
-          <p>Estimated time visible today, counted on this device. A quick glance is enough.</p>
-          <div className="rule-line" />
-          <h3>Phone usage</h3>
+        <section className="panel stack outcomes">
+          <h2>Life offline · Last 7 days</h2>
+          <div className="outdoors">
+            <div className="row">
+              <strong className="big-count">
+                {stats.outside == null ? '—' : duration(stats.outside)}
+              </strong>
+              <Trees size={38} strokeWidth={1.5} />
+            </div>
+            <span>
+              {stats.entries
+                ? 'Outside · ' + stats.entries + ' ' + (stats.entries === 1 ? 'day' : 'days') + ' logged'
+                : 'Outside · Add time in Log time'}
+            </span>
+            <div className="walk-days">
+              {days.map((day) => (
+                <div
+                  key={day}
+                  aria-label={
+                    shortDate(day) + (stats.walkDays.has(day) ? ', walk completed' : ', no walk logged')
+                  }
+                  role="img"
+                >
+                  {weekdays[weekday(day)]}
+                  <i className={stats.walkDays.has(day) ? 'walked' : ''} />
+                </div>
+              ))}
+            </div>
+            <b>
+              {stats.walks
+                ? stats.walks +
+                  ' ' +
+                  (stats.walks === 1 ? 'walk' : 'walks') +
+                  ' across ' +
+                  stats.walkDays.size +
+                  ' ' +
+                  (stats.walkDays.size === 1 ? 'day' : 'days')
+                : 'No walks checked off yet'}
+            </b>
+          </div>
+          <ul className="totals">
+            <li>
+              <Crosshair />
+              Focus blocks <b>{stats.focus}</b>
+            </li>
+            <li>
+              <Timer />
+              Finished focus timers <b>{stats.timers}</b>
+            </li>
+            <li>
+              <SmartphoneOff />
+              Phone-free blocks <b>{stats.offline}</b>
+            </li>
+            <li>
+              <BookOpen />
+              Reading sessions <b>{stats.reading}</b>
+            </li>
+          </ul>
           <p>
-            Daymark can’t read your iPhone’s Screen Time report. Copy totals or individual app times from
-            Settings → Screen Time → See All App & Website Activity.
+            Blocks and walks come from your checkmarks. Phone-free means the block had a no-phone rule.
+            Timers count separately when they run to the end.
           </p>
         </section>
         <section className="stack panel">
           <h2>Screen time · Last 7 days</h2>
-          <p>From your entries. Tap a day to add or edit time.</p>
+          <p>
+            {trend
+              ? (trend.change === 0
+                  ? 'Unchanged'
+                  : duration(Math.abs(trend.change)) + (trend.change > 0 ? ' more' : ' less')) +
+                ' on ' +
+                shortDate(trend.last) +
+                ' than ' +
+                shortDate(trend.previous) +
+                '. '
+              : 'From your entries. '}
+            Tap a day to log screen or outdoor time.
+          </p>
           <div>
             {days.map((day) => {
               const u = data.usage[day]
@@ -417,6 +490,7 @@ export function Insights({
                     <i style={{ width: (100 * (u?.total ?? 0)) / max + '%' }} />
                   </span>
                   <b>{u ? duration(u.total) : 'Log'}</b>
+                  {data.outside?.[day] != null && <small>Outside · {duration(data.outside[day])}</small>}
                   {u && u.apps.length > 0 && (
                     <small>
                       {u.apps.map((a) => a.name + ' · ' + duration(a.minutes)).join('  /  ')}
@@ -426,6 +500,17 @@ export function Insights({
               )
             })}
           </div>
+          <p>
+            Daymark visible today ·{' '}
+            {visible < 60000 ? 'Under 1 min' : duration(Math.round(visible / 60000))}
+          </p>
+          <details className="compact-help">
+            <summary>Where to find screen time</summary>
+            <p>
+              On iPhone, go to Settings → Screen Time → See All App &amp; Website Activity. Daymark can’t
+              read it automatically.
+            </p>
+          </details>
         </section>
       </div>
     </>
@@ -434,26 +519,46 @@ export function Insights({
 export function UsageLog({
   day,
   value,
+  outside,
   save,
   close,
 }: {
   day: string
   value?: Usage
-  save: (usage?: Usage) => void
+  outside?: number
+  save: (usage?: Usage, outside?: number) => void
   close: () => void
 }) {
   const [total, setTotal] = useState(value ? String(value.total) : '')
   const [apps, setApps] = useState(value?.apps ?? [])
-  const over = apps.some((a) => a.minutes > Number(total))
+  const [outdoor, setOutdoor] = useState(outside == null ? '' : String(outside))
+  const over = apps.reduce((sum, a) => sum + a.minutes, 0) > Number(total)
+  const invalid = over || (!total && (!outdoor || !!apps.length)) || apps.some((a) => !a.name.trim())
   return (
-    <Modal close={close} title={'Screen time · ' + shortDate(day)}>
+    <Modal close={close} title={'Log time · ' + shortDate(day)}>
       <form
         className="stack"
         onSubmit={(e) => {
           e.preventDefault()
-          save({ total: Number(total), apps })
+          if (!invalid)
+            save(
+              total ? { total: Number(total), apps } : undefined,
+              outdoor ? Number(outdoor) : undefined,
+            )
         }}
       >
+        <label>
+          Time outside in minutes
+          <input
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="1440"
+            placeholder="Optional"
+            value={outdoor}
+            onChange={(e) => setOutdoor(e.target.value)}
+          />
+        </label>
         <label>
           Total screen time in minutes
           <input
@@ -461,7 +566,8 @@ export function UsageLog({
             inputMode="numeric"
             min="0"
             max="1440"
-            required
+            required={!!apps.length}
+            placeholder="Optional"
             value={total}
             onChange={(e) => setTotal(e.target.value)}
           />
@@ -511,15 +617,19 @@ export function UsageLog({
           <Plus size={17} />
           Add an app
         </button>
-        {over && <p role="alert">An app’s minutes can’t exceed your total.</p>}
+        {over && (
+          <p role="alert">
+            App minutes add up to more than your screen time. Check for overlapping entries.
+          </p>
+        )}
         <div className="row">
-          {value && (
+          {(value || outside != null) && (
             <button type="button" className="text-button danger" onClick={() => save()}>
               <Trash2 size={16} />
               Delete entry
             </button>
           )}
-          <button disabled={over || apps.some((a) => !a.name.trim())} className="primary push">
+          <button disabled={invalid} className="primary push">
             Save entry
           </button>
         </div>
