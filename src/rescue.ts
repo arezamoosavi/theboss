@@ -98,7 +98,6 @@ export function rescueDay(data: Data, now: Date): { data: Data; message: string 
       )
       queue.unshift({ block: { ...focus, edited: false }, length: sprintLimit }, next)
     } else {
-      next.block = { ...next.block, kind: 'focus', offline: true }
       queue.unshift(next)
     }
   }

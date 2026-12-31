@@ -4,7 +4,11 @@ import type { Data } from '../src/model'
 
 const click = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
 const saved = (p: Page): Promise<Data> =>
-  p.evaluate(() => JSON.parse(localStorage.getItem('daymark-v1')!))
+  p.evaluate(
+    () =>
+      JSON.parse(localStorage.getItem('daymark-v2') ?? 'null')?.plan ??
+      JSON.parse(localStorage.getItem('daymark-v1')!),
+  )
 const clock = (p: Page, time: string) => p.clock.setFixedTime(new Date('2026-12-31T' + time + '+01:00'))
 const day = '2026-12-31'
 

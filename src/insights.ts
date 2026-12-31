@@ -1,22 +1,55 @@
-import { everyDay, getDay, isActive, shift, type Data } from './model'
+import { everyDay, getDay, quietUntil, shift, type Data, type Block } from './model'
 
-// A checkmark is evidence of completion, never of duration. A timer ending
-// is a separate signal, since several sprints can belong to one work block.
+function snapshot(data: Data, day: string, block: Block) {
+  return { kind: block.kind, offline: block.offline || quietUntil(data, day, block.start) >= block.end }
+}
+
+// A legacy checkmark can only be reconstructed from the last known plan.
+// Freeze it before editing that plan or changing any phone-free rules.
+export function captureCompletions(data: Data): Data {
+  const completed = { ...data.completed }
+  let changed = false
+  for (const [day, ids] of Object.entries(data.done)) {
+    const records = { ...completed[day] }
+    for (const id of ids) {
+      if (Object.hasOwn(records, id)) continue
+      const block = getDay(data, day).find((b) => b.id === id)
+      if (!block) continue
+      records[id] = snapshot(data, day, block)
+      changed = true
+    }
+    completed[day] = records
+  }
+  return changed ? { ...data, completed } : data
+}
+
+export function toggleDone(data: Data, day: string, id: string): Data {
+  const ids = data.done[day] ?? []
+  const records = { ...data.completed?.[day] }
+  const done = ids.includes(id)
+  if (done) delete records[id]
+  else {
+    const b = getDay(data, day).find((b) => b.id === id)
+    if (!b) return data
+    records[id] = snapshot(data, day, b)
+  }
+  return {
+    ...data,
+    done: { ...data.done, [day]: done ? ids.filter((i) => i !== id) : [...ids, id] },
+    completed: { ...data.completed, [day]: records },
+  }
+}
+
+// A checkmark records a planned activity, never measured time or phone use.
 export function weekSummary(data: Data, today: string) {
   const days = everyDay.map((i) => shift(today, i - 6))
   const checked = days.flatMap((day) =>
-    getDay(data, day)
-      .filter((b) => data.done[day]?.includes(b.id))
-      .map((b) => ({
-        day,
-        kind: b.kind,
-        offline:
-          b.offline ||
-          data.windows.some(
-            (w) =>
-              isActive(w, day, b.start) && (w.end > w.start || b.start < w.end ? b.end <= w.end : true),
-          ),
-      })),
+    (data.done[day] ?? []).flatMap((id) => {
+      const record = data.completed?.[day]?.[id]
+      if (record) return [{ day, ...record }]
+      const b = getDay(data, day).find((b) => b.id === id)
+      return b ? [{ day, ...snapshot(data, day, b) }] : []
+    }),
   )
   const walks = checked.filter((b) => b.kind === 'walk')
   const outside = days.flatMap((day) => (data.outside?.[day] == null ? [] : [data.outside[day]]))

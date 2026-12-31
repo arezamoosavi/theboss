@@ -204,16 +204,32 @@ export function LiveTiming({
   left: number
   progress: number
 }) {
+  const minute = minutes(new Date(+start + Math.round((+end - +start) * progress)))
   return (
-    <div className="timing">
-      <div className="row">
+    <div className="live-timing">
+      <svg viewBox="0 0 42 42" width="42" height="42" fill="none" aria-hidden="true">
+        <circle cx="21" cy="21" r="18" stroke="#ffffff42" strokeWidth="3" />
+        <circle
+          cx="21"
+          cy="21"
+          r="18"
+          pathLength="100"
+          stroke="currentColor"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeDasharray={Math.max(1, progress * 100) + ' 100'}
+          transform="rotate(-90 21 21)"
+        />
+        <g stroke="white" strokeWidth="2" strokeLinecap="round">
+          <path d="M21 21V10" transform={'rotate(' + minute * 6 + ' 21 21)'} />
+          <path d="M21 21V14" transform={'rotate(' + minute / 2 + ' 21 21)'} />
+        </g>
+      </svg>
+      <div>
+        <strong>{duration(left)} left</strong>
         <span>
           {clock(minutes(start))} – {clock(minutes(end))}
         </span>
-        <span>{duration(left)} left</span>
-      </div>
-      <div className="track">
-        <div style={{ width: progress * 100 + '%' }} />
       </div>
     </div>
   )

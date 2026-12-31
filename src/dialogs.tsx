@@ -1,0 +1,292 @@
+import { useState } from 'react'
+import { Check, EyeOff, Pencil, Play, Settings2 } from 'lucide-react'
+import {
+  clock,
+  duration,
+  getDay,
+  habits,
+  minutes,
+  pinLimit,
+  shortDate,
+  weekdays,
+  type Block,
+  type Data,
+  type Kind,
+  type WindowRule,
+  type current,
+} from './model'
+import { closeNotice, type useDevice } from './device'
+import { Modal, SmartphoneOff, Toggle } from './shared'
+import { SoundPanel, type Mixer } from './sound/player'
+import { hasAudio, mixName } from './sound/catalog'
+import { BlockEditor, Planner, WindowEditor, type EditTarget } from './planning'
+import { Reminders, Settings, UsageLog } from './options'
+import { WidgetSetup } from './lockscreen/WidgetSetup'
+
+export type Dialog =
+  | { name: 'planner' | 'settings' | 'reminders' | 'widget' | 'status' | 'expand' | 'sound' }
+  | { name: 'window'; entry?: WindowRule }
+  | { name: 'log'; day: string }
+  | { name: 'block'; target: EditTarget }
+  | { name: 'quick'; kind: Kind; length: number }
+
+function Start({
+  data,
+  kind,
+  length,
+  close,
+  start,
+  active,
+  mixer,
+}: {
+  data: Data
+  mixer: Mixer
+  kind: Kind
+  length: number
+  close: () => void
+  start: (n: number, sound: boolean) => void
+  active: boolean
+}) {
+  const [n, set] = useState(length)
+  const now = new Date()
+  const requested = +now + n * 60000
+  const stop = pinLimit(data, now, requested)
+  const conflict = stop < requested
+  const blocked = stop <= +now
+  const [withSound, setSound] = useState(mixer.mix.withSprints && hasAudio(mixer.mix))
+  return (
+    <Modal title={habits[kind][0]} close={close}>
+      <div className="stack">
+        <p>{habits[kind][1]}</p>
+        <div className="chips">
+          {Array.from(new Set([10, length, 25, 45, 60]))
+            .sort((a, b) => a - b)
+            .map((m) => (
+              <button key={m} aria-pressed={m === n} onClick={() => set(m)}>
+                {m} min
+              </button>
+            ))}
+        </div>
+        <p className="hint">
+          {blocked ? (
+            'A pinned activity is happening now. Start a timer after it ends.'
+          ) : (
+            <>
+              {active ? 'This will replace your current quick session. ' : ''}
+              {conflict
+                ? 'Your timer will end at ' +
+                  clock(minutes(new Date(stop))) +
+                  ' for your next pinned activity.'
+                : 'Your regular plan resumes automatically when the timer ends.'}
+            </>
+          )}
+        </p>
+        {kind === 'focus' && hasAudio(mixer.mix) && (
+          <div className="sprint-sound">
+            <Toggle
+              label="Play focus sounds"
+              detail={mixName(mixer.mix) + ' · Fades out with this sprint'}
+              checked={withSound}
+              change={setSound}
+            />
+          </div>
+        )}
+        <button className="primary" disabled={blocked} onClick={() => start(n, withSound)}>
+          <Play size={15} fill="currentColor" />
+          {blocked
+            ? 'Time protected'
+            : 'Start ' + duration(Math.ceil((stop - +now) / 60000)) + ' session'}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+type Device = ReturnType<typeof useDevice>
+type DialogProps = {
+  dialog: Dialog
+  show: (d: Dialog) => void
+  close: () => void
+  data: Data
+  setData: Device['setData']
+  replace: Device['replace']
+  update: (d: Partial<Data>) => void
+  offlineStatus: string
+  mixer: Mixer
+  flash: (text: string) => void
+  status: ReturnType<typeof current>
+  today: string
+  openWeek: (day: string) => void
+  save: (t: EditTarget, blocks: Block[] | null) => void
+  toggle: (day: string, id: string) => void
+  edit: (target: EditTarget) => void
+  windowChange: (w?: WindowRule, old?: WindowRule) => void
+  startSession: (kind: Kind, n: number, sound: boolean) => void
+  end: () => void
+}
+export function Dialogs({
+  dialog,
+  show,
+  close,
+  data,
+  setData,
+  replace,
+  update,
+  offlineStatus,
+  mixer,
+  flash,
+  status,
+  today,
+  openWeek,
+  save,
+  toggle,
+  edit,
+  windowChange,
+  startSession,
+  end,
+}: DialogProps) {
+  const settingsProps = { data, update, close }
+  const reminders = () => show({ name: 'reminders' })
+  return (
+    <>
+      {dialog.name === 'settings' && (
+        <Settings
+          {...settingsProps}
+          offlineStatus={offlineStatus}
+          replace={async (d, selective) => {
+            if (!(await replace(d, selective))) return false
+            if (!selective) mixer.stop()
+            flash('Backup restored')
+            return true
+          }}
+          reminders={reminders}
+        />
+      )}
+      {dialog.name === 'sound' && <SoundPanel mixer={mixer} scene={status.scene} close={close} />}
+      {dialog.name === 'reminders' && (
+        <Reminders {...settingsProps} widget={() => show({ name: 'widget' })} />
+      )}
+      {dialog.name === 'widget' && <WidgetSetup data={data} close={close} />}
+      {dialog.name === 'planner' && (
+        <Planner
+          data={data}
+          today={today}
+          close={close}
+          apply={async (d, start) => {
+            void navigator.storage?.persist?.().catch(() => false)
+            const ok = await setData(d)
+            openWeek(start)
+            flash(ok ? 'Your week is planned' : 'Week is temporary. Back up in Settings.')
+          }}
+        />
+      )}
+      {dialog.name === 'block' && (
+        <BlockEditor
+          scope={
+            dialog.target.date
+              ? shortDate(dialog.target.date) + ' only'
+              : 'Weekly routine · ' + weekdays[dialog.target.repeat!]
+          }
+          block={dialog.target.block}
+          blocks={
+            dialog.target.date ? getDay(data, dialog.target.date) : data.routine[dialog.target.repeat!]
+          }
+          save={(bs) => save(dialog.target, bs)}
+          close={close}
+        />
+      )}
+      {dialog.name === 'window' && (
+        <WindowEditor entry={dialog.entry} save={(w) => windowChange(w, dialog.entry)} close={close} />
+      )}
+      {dialog.name === 'log' && (
+        <UsageLog
+          day={dialog.day}
+          value={data.usage[dialog.day]}
+          outside={data.outside?.[dialog.day]}
+          save={(u, minutesOutside) => {
+            const usage = { ...data.usage }
+            const outside = { ...data.outside }
+            if (minutesOutside !== undefined) outside[dialog.day] = minutesOutside
+            else delete outside[dialog.day]
+            if (u) usage[dialog.day] = u
+            else delete usage[dialog.day]
+            update({ usage, outside })
+            close()
+          }}
+          close={close}
+        />
+      )}
+      {dialog.name === 'quick' && (
+        <Start
+          {...dialog}
+          data={data}
+          active={!!status.session}
+          close={close}
+          mixer={mixer}
+          start={(n, sound) => startSession(dialog.kind, n, sound)}
+        />
+      )}
+      {dialog.name === 'status' && (
+        <Modal title={status.title} close={close}>
+          <div className="stack">
+            <p>
+              {clock(minutes(status.start))} – {clock(minutes(status.end))} · {duration(status.left)}{' '}
+              left
+            </p>
+            {status.offline && (
+              <p className="hint">
+                <SmartphoneOff size={16} /> No phone ·{' '}
+                {status.activeWindows.map((w) => w.title).join(', ') || 'For this activity'}
+                {status.phoneEnd && ' · Until ' + clock(minutes(status.phoneEnd))}
+              </p>
+            )}
+            {status.session ? (
+              <button className="outline" onClick={end}>
+                End session
+              </button>
+            ) : (
+              status.scheduled && (
+                <>
+                  <button
+                    className="outline"
+                    onClick={() => edit({ date: today, block: status.scheduled })}
+                  >
+                    <Pencil size={17} />
+                    Edit block
+                  </button>
+                  <button
+                    className="outline"
+                    onClick={() => {
+                      toggle(today, status.scheduled!.id)
+                      close()
+                    }}
+                  >
+                    <Check size={18} />
+                    {data.done[today]?.includes(status.scheduled.id)
+                      ? 'Undo completion'
+                      : 'Mark as done'}
+                  </button>
+                </>
+              )
+            )}
+            <button className="outline" onClick={reminders}>
+              <Settings2 size={17} />
+              Banner & reminders
+            </button>
+            <button
+              className="text-button"
+              onClick={() => {
+                update({ banner: false, notices: false })
+                void closeNotice().catch(() => {})
+                close()
+              }}
+            >
+              <EyeOff size={18} />
+              Hide banner and silence alerts
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}

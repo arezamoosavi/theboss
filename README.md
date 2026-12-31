@@ -2,6 +2,8 @@
 
 A private, iPhone-first daily planner. Open it to see one action, a time range and a phone-free cue. Put the phone down as soon as you know what comes next.
 
+[Today on iPhone](docs/iphone.jpg) and [Today on desktop](docs/desktop.jpg) show the live instruction, time left and next commitment. The bar under **Up next** runs from waking to bedtime. The orange dot marks the current time. **Done** checks off the activity in front of you. Focus blocks have a one-tap sprint instead.
+
 [Research and design decisions](docs/research.md) · [Sound research and credits](docs/sound-research.md) · [iPhone setup and reminders](docs/iphone.md) · [Review and improvement plan](docs/review-current.md)
 
 | [Pinned week](docs/preview.png)                                 | [Short sprint](docs/short.png)                              | [Rescue my day](docs/rescue.png)                      | [Insights](docs/summary.png)                                             |
@@ -12,7 +14,9 @@ A private, iPhone-first daily planner. Open it to see one action, a time range a
 
 ## iPhone Lock Screen
 
-Open **Bell → Lock Screen widget** to preview your current state and set up the [Scriptable companion](docs/iphone.md#show-the-current-activity-on-your-lock-screen). Daymark stays on Vercel. The widget uses a local copy of the week and running timer. Send another copy after changes. iOS controls refresh timing.
+Open **Bell → Lock Screen widget** to preview your current state and set up the [Scriptable companion](docs/iphone.md#show-the-current-activity-on-your-lock-screen). Daymark stays on Vercel. The widget uses a local copy of the week and running timer. An orange dot on the bell means the plan has changed since you created the widget file. Send a new copy and confirm the import in Scriptable. iOS controls refresh timing.
+
+**Already using the widget?** Replace the code in your existing Daymark script once, then resend the plan. The updated widget shows a separate deadline when a phone-free window ends at a different time from the activity. During playback, **Live activity in audio controls** can show your current task automatically in supported media controls. It starts off and stays specific to this installation.
 
 [Preview the Lock Screen setup](docs/widget.png) · [Read the companion code](src/lockscreen/Daymark.js)
 
@@ -60,18 +64,20 @@ Edit **Routines** for a weekly default. **Today** and **Week** create date-speci
 
 - **Before last update** in Settings holds a local copy taken on the first launch of a new production build with existing data. It stays fixed until a different build opens on that device.
 - **Previous plan** holds a separate copy from before the last schedule change or restore. Checkmarks, volume changes and view-time updates alone do not rotate it.
-- Expand either copy to download it or load it for review. **Replace with backup** replaces the whole local record and turns off device alerts. A recovery screen offers a download if the saved format cannot be opened. Keep that file before attempting recovery.
+- **Earlier plans** offers older checkpoints when available. Daymark keeps up to five recent versions within a local size limit, including the previous plan.
+- Choose a copy or import a backup, then choose **What to restore**. You can bring back today, one repeating weekday or the schedule from today onward. These options preserve checkmarks, Insights, device settings and music. **Everything** replaces the local plan, settings and Insights and switches device alerts off.
+- If the saved format cannot be opened, the recovery screen lets you download the original records and review any readable local copy. Save the original first.
 
 The laptop and phone have separate plans. [Browser storage follows the origin](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage), including the protocol, host and port. Keep using the same installed app or browser profile. Clearing site data, deleting an installation or [storage eviction](https://webkit.org/blog/14403/updates-to-storage-policy/) can remove all local copies. Use **Settings → Back up** for an independent file. Restoring it on another device replaces that device’s data.
 
-The release check uses isolated profiles, a fixed legacy plan and a simulated prior worker. To test against an actual previous release, set `DAYMARK_PREVIOUS_BUILD` to an absolute path to the earlier static build with its own `index.html`, assets and `sw.js` before running `npm run test:release`. Keep that directory outside `dist` and the deployment stage. A future schema change needs an explicit migration in [storage.ts](src/storage.ts) and tests using the existing fixture.
+The release check uses isolated profiles, a fixed legacy plan and a simulated prior worker. To test against an actual previous release, set `DAYMARK_PREVIOUS_BUILD` to an absolute path to the earlier static build with its own `index.html`, assets and `sw.js` before running `npm run test:release`. Keep that directory outside `dist` and the deployment stage. A future schema change needs an explicit migration in [compat.ts](src/compat.ts) and tests using the existing fixture.
 
 ## Make the first plan
 
 1. **Today** has an editable starter day. Use **Plan my week** to choose wake and bed times, answer six yes/no questions and pick one or more leisure activities. Preview each day. Choose whether to start today or tomorrow and repeat weekly.
 2. **Week** changes a single date. Drag the handles or open a block and use the move arrows. A block keeps its duration when moved. Saving an overlapping block replaces only the time it covers. **Use routine** removes the date-specific plan, including its pins, after confirmation.
 3. **Routines** changes the recurring schedule for a weekday. Add phone-free windows on any combination of weekdays. A window that crosses midnight belongs to the day it starts. The block’s own no-phone option also works independently.
-4. **Quick start** temporarily takes priority. Ending it returns to whatever is scheduled now. The timer never moves later appointments.
+4. **Quick start** temporarily takes priority over flexible activities. An upcoming pin shortens the timer, including across midnight. A new pin during a sprint also shortens its sound. Removing the pin afterwards leaves the shorter deadline in place.
 5. The **bell** controls the live banner, optional notifications and calendar export. The **gear** opens text preferences and JSON backup or restore. **Insights** estimates visible time in Daymark and accepts Screen Time entries by hand.
 
 Past dates with checkmarks keep their blocks and sleep hours when you change the routine. An explicit block that runs past bedtime delays the bedtime cue and exported alarm until the block ends. The evening landscape appears from 20:00 until your planned wake time.
@@ -84,13 +90,13 @@ Open a block and turn on **Pin this time**. Use **Routines** for a weekly commit
 
 The week preview shows pins and checkmarks. Completed blocks remain on their original date. A date-specific pin or completion takes priority over a conflicting recurring pin on that date. The repeating pin still applies in other weeks. Use **Settings → Previous plan** before the next schedule edit to recover a whole plan.
 
-Tap **Rescue my day** on Today for a short walk followed by one task when work is available. After 20:00 the first step is a quiet pause. Only the unfinished, flexible stretch before the next protected block changes. Pins, completed blocks, meals, gym, custom appointments, wind-down and sleep stay fixed. A timer or a protected block already in progress takes priority. If fewer than five minutes are available, take a breath and leave the plan alone.
+Tap **Rescue my day** on Today for a short walk followed by one task when work is available. After 20:00 the first step is a quiet pause. Only the unfinished, flexible stretch before the next protected block changes. Pins, completed blocks, meals, gym, custom appointments, wind-down and sleep stay fixed. A timer or a protected block already in progress takes priority. A customized work block keeps its type, message and phone rule when moved. If fewer than five minutes are available, take a breath and leave the plan alone.
 
 **Undo rescue** restores today even after a reload. It is available on that date until you edit or replan it, or check off a block that undo would change. A rescue does not change the weekly routine.
 
 ## Read the last seven days
 
-**Insights** shows walks, days with a walk, reading, focus and phone-free blocks from your checkmarks. A phone-free block means a no-phone rule covered it. Timers that reach the end count separately. Ending a sprint early does not count it.
+**Insights** shows walks, days with a walk, reading, focus and phone-free blocks from your checkmarks. A phone-free block means a rule covered the whole activity when you checked it off. Daymark cannot verify actual phone use. Changing phone rules or activity types afterwards leaves the count alone. Existing checkmarks use the last known schedule when they first migrate. Timers that reach the end count separately. Ending a sprint early does not count it.
 
 Use **Log time** to enter outdoor minutes, screen time or both. Blank days stay unknown. Screen time compares the two most recent logged days. App entries together must fit within that day’s total. Daymark does not collect location or read app usage.
 
@@ -112,7 +118,7 @@ The production app saves the planner first, then downloads about 30 MiB of recor
 
 ## Privacy and alerts
 
-The browser stores versioned JSON under `daymark-v1` in localStorage. It holds the weekly template, specific dates, phone rules, checkmarks, settings, quick session and usage entries. The service worker caches static files, including the illustrations and DM Sans. The app sends no schedule or screen-time fields to a backend. As with other hosted pages, requests for static files reach the host. A browser can clear its site data. Use a private backup location.
+The full local record uses `daymark-v2`. A compatible `daymark-v1` copy lets older builds open the plan. Returning from an older build keeps edits and deletions, matching newer fields such as pins to surviving activity IDs. Older clients cannot enforce rules they predate. Device-only permission to show a title in audio controls stays out of backup files. The service worker caches static files, including the illustrations and DM Sans. The app sends no schedule or screen-time fields to a backend. As with other hosted pages, requests for static files reach the host. A browser can clear its site data. Use a private backup location.
 
 The banner stays inside the app. A PWA cannot pin it over other apps, block apps, detect every unlock, or query iPhone Screen Time. Notification delivery while suspended is unreliable. Calendar export creates a separate copy that can sync according to the calendar account. [The iPhone guide](docs/iphone.md) explains the choices.
 
@@ -131,7 +137,7 @@ Tests cover schedules, overnight windows, daylight-saving boundaries, quick sess
 
 - [Scheduling and data validation](src/model.ts), [rescue](src/rescue.ts) and [weekly summary](src/insights.ts)
 - [Plan compatibility and recovery](src/storage.ts) and [device state, timing, calendar and notifications](src/device.ts)
-- [Today and navigation](src/main.tsx), [planning](src/planning.tsx), [settings and insights](src/options.tsx)
+- [Today](src/today.tsx), [navigation](src/main.tsx), [dialogs](src/dialogs.tsx), [commands](src/commands.ts), [planning](src/planning.tsx), [settings and insights](src/options.tsx)
 - [Lock Screen setup](src/lockscreen/WidgetSetup.tsx), [schedule export](src/lockscreen/schedule.ts) and [Scriptable widget](src/lockscreen/Daymark.js)
 - [Sound presets](src/sound/catalog.ts), [mixer](src/sound/player.tsx), [spatial motion](src/sound/spatial.ts) and [Web Audio engine](src/sound/engine.ts)
 - [Offline build](scripts/offline.mjs) and [worker](scripts/worker.js)

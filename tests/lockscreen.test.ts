@@ -191,3 +191,21 @@ test('an invalid or cancelled file never replaces a good plan, and local removal
   assert.equal(device.storage.has(path), false)
   assert.equal((await device.run(now, 'widget')).labels[0], 'Daymark')
 })
+
+test('separate phone and activity deadlines stay accurate across adjoining windows', async () => {
+  const data = initialData()
+  data.dates[day] = [makeBlock('work', 900, 1020, 'Call clients')]
+  data.windows = [
+    { id: 'one', title: 'Quiet', enabled: true, start: 930, end: 939, days: [3] },
+    { id: 'two', title: 'Quiet', enabled: true, start: 939, end: 945, days: [3] },
+  ]
+  const device = phone()
+  const now = at(day, 935)
+  const json = JSON.stringify(widgetPlan(data, now, true))
+  device.storage.set(path, json)
+  const result = await device.run(now, 'widget')
+  assert.deepEqual(result.labels, ['Call clients', 'Until 17:00', 'No phone until 15:45'])
+  assert.equal(+result.widget.refreshAfterDate, +at(day, 945))
+  assert.equal((await device.run(at(day, 945), 'widget')).labels[1], 'Until 17:00')
+  assert.throws(() => result.readPlan(json.replace('"phoneUntil":"15:45"', '"phoneUntil":"25:45"')))
+})

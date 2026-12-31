@@ -1,5 +1,6 @@
 import {
   at,
+  atOccurrence,
   clock,
   current,
   dateKey,
@@ -19,6 +20,7 @@ export function widgetLabel(status: Live, cues = false) {
     title: status.title,
     phone: status.offline,
     until: clock(minutes(status.end)),
+    ...(status.phoneEnd ? { phoneUntil: clock(minutes(status.phoneEnd)) } : {}),
     ...(cues && status.message ? { cue: status.message } : {}),
   }
 }
@@ -38,6 +40,14 @@ function dayRows(data: Data, day: string, cues: boolean) {
     ...windowEdges(data),
     ...getDay(data, day).flatMap((b) => [b.start, b.end]),
   ])
+  // Include the first real minute after a spring-forward gap even when
+  // the change was scheduled during that missing local hour.
+  if (at(day, 0).getTimezoneOffset() !== at(day, 1440).getTimezoneOffset()) {
+    for (const minute of [...edges]) {
+      if (minute < 1440 && minutes(at(day, minute)) !== minute)
+        edges.add(minutes(atOccurrence(day, minute, at(day, 0))))
+    }
+  }
   const rows: (ReturnType<typeof widgetLabel> & { at: number })[] = []
   for (const minute of [...edges].sort((a, b) => a - b)) {
     if (minute >= 1440) continue
@@ -50,6 +60,7 @@ function dayRows(data: Data, day: string, cues: boolean) {
       prev.title === label.title &&
       prev.phone === label.phone &&
       prev.until === label.until &&
+      prev.phoneUntil === label.phoneUntil &&
       prev.cue === label.cue
     )
       continue
@@ -63,7 +74,9 @@ function timerRows(data: Data, now: Date, cues: boolean) {
   if (!session) return []
   const today = dateKey(now)
   const boundaries = [today, shift(today, 1)].flatMap((day) =>
-    [0, ...windowEdges(data)].map((m) => +at(day, m)).filter((t) => t > +now && t < session.end),
+    [0, ...windowEdges(data)]
+      .map((m) => +atOccurrence(day, m, now))
+      .filter((t) => t > +now && t < session.end),
   )
   return [...new Set([+now, ...boundaries])]
     .sort((a, b) => a - b)

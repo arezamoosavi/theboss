@@ -17,6 +17,8 @@ import { current, dateKey, duration, shortDate, weekday, weekdays, type Data, ty
 import { calendar, closeNotice, download, showNotice } from './device'
 import {
   beforeUpdateKey,
+  history,
+  modernKey,
   key,
   previousKey,
   protectedKey,
@@ -24,6 +26,9 @@ import {
   restore,
   withPlanLock,
 } from './storage'
+import { useWidgetExport } from './lockscreen/preferences'
+import { encode } from './compat'
+import { restoreSchedule } from './commands'
 import { weekSummary } from './insights'
 import { Modal, Toggle, SmartphoneOff } from './shared'
 type SettingsProps = { data: Data; update: (d: Partial<Data>) => void; close: () => void }
@@ -35,7 +40,7 @@ export function Settings({
   reminders,
   offlineStatus,
 }: SettingsProps & {
-  replace: (d: Data) => Promise<boolean>
+  replace: (d: Data, selective?: boolean) => Promise<boolean>
   reminders: () => void
   offlineStatus: string
 }) {
@@ -66,7 +71,7 @@ export function Settings({
           Your plan stays in this browser or installed app. Clearing its data or deleting it can erase
           your plan. Save a backup to On My iPhone to keep a private copy.
         </p>
-        <Backups raw={JSON.stringify(data)} replace={replace} close={close} />
+        <Backups present={data} raw={encode(data)} replace={replace} close={close} />
       </div>
     </Modal>
   )
@@ -81,11 +86,15 @@ function readCopy(name: string) {
 
 function Backups({
   raw,
+  present,
+  mirrors,
   replace,
   close,
 }: {
   raw: string | null
-  replace: (d: Data) => Promise<boolean>
+  present?: Data
+  mirrors?: { legacy: string | null; modern: string | null }
+  replace: (d: Data, selective?: boolean) => Promise<boolean>
   close: () => void
 }) {
   const [copies] = useState(() => [
@@ -102,6 +111,25 @@ function Backups({
       raw: readCopy(previousKey),
     },
   ])
+  const [scope, setScope] = useState('all')
+  const [fallback] = useState(() => {
+    if (!mirrors) return null
+    for (const raw of [mirrors.modern, mirrors.legacy]) {
+      if (!raw) continue
+      try {
+        restore(raw)
+        return raw
+      } catch {}
+    }
+    return null
+  })
+  const [edits] = useState(() => {
+    try {
+      return history(localStorage).filter((e) => e.raw !== copies[1].raw)
+    } catch {
+      return []
+    }
+  })
   const [protectedCopy] = useState(() => readCopy(protectedKey))
   const [busy, setBusy] = useState(false)
   const [backup, setBackup] = useState<{ data: Data; label: string }>()
@@ -114,6 +142,7 @@ function Backups({
   async function load(f?: File, label = f?.name ?? 'Backup') {
     if (!f) return
     setBackup(undefined)
+    setScope('all')
     try {
       if (f.size > 10000000) throw Error()
       setBackup({ data: restore(await f.text()), label })
@@ -148,6 +177,14 @@ function Backups({
           e.target.value = ''
         }}
       />
+      {fallback && (
+        <button
+          className="outline"
+          onClick={() => load(new File([fallback], 'saved-plan.json'), 'Readable local copy')}
+        >
+          Review readable local copy
+        </button>
+      )}
       {copies.map(
         (copy) =>
           copy.raw !== null && (
@@ -178,6 +215,28 @@ function Backups({
             </details>
           ),
       )}
+      {edits.length > 0 && (
+        <details>
+          <summary>Earlier plans · {edits.length}</summary>
+          <p>Choose a copy to preview. Up to five recent changes stay on this device.</p>
+          {edits.map(({ raw, at }, i) => {
+            const label = new Date(at).toLocaleString(undefined, {
+              dateStyle: 'medium',
+              timeStyle: 'medium',
+            })
+            return (
+              <button
+                key={i}
+                className="row link-row"
+                onClick={() => load(new File([raw], 'plan.json'), label)}
+              >
+                {label}
+                <ChevronRight size={16} />
+              </button>
+            )
+          })}
+        </details>
+      )}
       {protectedCopy !== null && (
         <button
           className="text-button"
@@ -196,16 +255,43 @@ function Backups({
                 <br />
                 {backup.data.routine.flat().length} weekly blocks ·{' '}
                 {Object.keys(backup.data.dates).length} custom dates
-                <br />
-                This replaces your plan, settings and insights on this device. Device alerts will turn
-                off.
+              </p>
+              {present && (
+                <label>
+                  What to restore
+                  <select value={scope} disabled={busy} onChange={(e) => setScope(e.target.value)}>
+                    <option value="all">Everything</option>
+                    <option value="schedule">Schedule from today onward</option>
+                    <option value="today">Today only</option>
+                    {weekdays.map((day, i) => (
+                      <option key={day} value={i}>
+                        {day} routine only
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <p>
+                {scope === 'all'
+                  ? 'This replaces your plan, settings and insights on this device. Device alerts will turn off.'
+                  : scope === 'schedule'
+                    ? 'Replace upcoming dates, routines, hours and phone rules. Keep settings, checkmarks and Insights.'
+                    : scope === 'today'
+                      ? 'Restore today’s activities and hours. Keep your routine, phone rules and Insights.'
+                      : 'Restore only the repeating routine. Date-specific changes, phone rules and Insights stay as they are.'}
               </p>
               <button
                 className="primary"
                 disabled={busy}
                 onClick={async () => {
                   setBusy(true)
-                  const ok = await replace(backup.data)
+                  const selective = !!present && scope !== 'all'
+                  const ok = await replace(
+                    selective
+                      ? restoreSchedule(present, backup.data, dateKey(new Date()), scope)
+                      : backup.data,
+                    selective,
+                  )
                   setBusy(false)
                   if (ok) close()
                   else
@@ -214,7 +300,11 @@ function Backups({
                     )
                 }}
               >
-                {error ? 'Retry restore' : 'Replace with backup'}
+                {error
+                  ? 'Retry restore'
+                  : scope === 'all'
+                    ? 'Replace with backup'
+                    : 'Restore selected schedule'}
               </button>
             </>
           )}
@@ -226,6 +316,7 @@ function Backups({
 
 export function Recovery() {
   const [original] = useState(() => readCopy(key))
+  const [modern] = useState(() => readCopy(modernKey))
   const reload = () => window.location.reload()
   return (
     <main className="container">
@@ -246,11 +337,12 @@ export function Recovery() {
           Try again
         </button>
         <Backups
-          raw={original}
+          raw={modern === null ? original : JSON.stringify({ legacy: original, modern })}
+          mirrors={{ legacy: original, modern }}
           close={reload}
           replace={async (backup) => {
             try {
-              await withPlanLock(() => recoverPlan(localStorage, original, backup))
+              await withPlanLock(() => recoverPlan(localStorage, original, backup, modern))
               return true
             } catch {
               return false
@@ -263,6 +355,7 @@ export function Recovery() {
 }
 
 export function Reminders({ data, update, close, widget }: SettingsProps & { widget: () => void }) {
+  const last = useWidgetExport()
   const [msg, message] = useState('')
   const [all, setAll] = useState(false)
   const [pending, setPending] = useState(false)
@@ -300,7 +393,14 @@ export function Reminders({ data, update, close, widget }: SettingsProps & { wid
         <button className="widget-link" onClick={widget} aria-label="Lock Screen widget">
           <LockKeyhole size={19} />
           <span>
-            Lock Screen widget<small>Show your current activity on iPhone</small>
+            Lock Screen widget
+            <small>
+              {last?.changed
+                ? 'Plan changed · Send a fresh copy'
+                : last?.expired
+                  ? 'Refresh custom dates'
+                  : 'Show your current activity on iPhone'}
+            </small>
           </span>
           <ChevronRight size={17} />
         </button>

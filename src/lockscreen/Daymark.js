@@ -17,6 +17,10 @@ function readPlan(text) {
     typeof row.phone === 'boolean' &&
     typeof row.until === 'string' &&
     /^([01]\d|2[0-3]):[0-5]\d$/.test(row.until) &&
+    (row.phoneUntil === undefined ||
+      (row.phone &&
+        typeof row.phoneUntil === 'string' &&
+        /^([01]\d|2[0-3]):[0-5]\d$/.test(row.phoneUntil))) &&
     (row.cue === undefined || (typeof row.cue === 'string' && row.cue.length <= 120))
   const day = (rows) =>
     Array.isArray(rows) &&
@@ -57,6 +61,11 @@ function stateAt(plan, now) {
   const row = rows[next ? rows.indexOf(next) - 1 : rows.length - 1]
   const change = new Date(now)
   change.setHours(0, next ? next.at : 1440, 0, 0)
+  const delta = now.getTimezoneOffset() - change.getTimezoneOffset()
+  if (delta && change <= now && next) {
+    const candidate = new Date(+change + delta * 60000)
+    if (candidate.getHours() * 60 + candidate.getMinutes() === next.at) change.setTime(+candidate)
+  }
   let active = row
   let refresh = +change
   for (const t of plan.timers) {
@@ -87,13 +96,24 @@ function draw(plan) {
   w.refreshAfterDate = refresh
   const phone = active.phone && active.title !== 'No phone'
   if (config.widgetFamily === 'accessoryInline') {
-    line(active.title + (phone ? ' · No phone' : '') + ' · ' + active.until, Font.mediumSystemFont(12))
+    line(
+      active.phoneUntil
+        ? active.title + ' · ' + active.until + ' · No phone to ' + active.phoneUntil
+        : active.title + (phone ? ' · No phone' : '') + ' · ' + active.until,
+      Font.mediumSystemFont(12),
+    )
   } else {
     w.addSpacer()
     line(active.title, Font.boldRoundedSystemFont(15))
     w.addSpacer(2)
-    line((phone ? 'No phone · ' : '') + 'Until ' + active.until, Font.semiboldSystemFont(12))
-    if (active.cue) {
+    line(
+      (phone && !active.phoneUntil ? 'No phone · ' : '') + 'Until ' + active.until,
+      Font.semiboldSystemFont(12),
+    )
+    if (active.phoneUntil) {
+      w.addSpacer(1)
+      line('No phone until ' + active.phoneUntil, Font.mediumSystemFont(11))
+    } else if (active.cue) {
       w.addSpacer(1)
       line(active.cue, Font.mediumSystemFont(11))
     }

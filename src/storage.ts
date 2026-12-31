@@ -1,48 +1,105 @@
 import { dataSchema, initialData, type Data } from './model'
+import { markWidgetChange } from './lockscreen/preferences'
+import { classicPlan, decode, encode, mergeRollback, requiresMigration, restore } from './compat'
+export { restore } from './compat'
 
-// A deployment identifier must never be part of the device's storage address.
-// Keep this key even when the document schema eventually needs a migration.
 export const key = 'daymark-v1'
+export const modernKey = 'daymark-v2'
 export const previousKey = 'daymark-previous'
 export const protectedKey = 'daymark-protected'
 export const beforeUpdateKey = 'daymark-before-update'
 const releaseKey = 'daymark-release'
-type Local = Pick<Storage, 'getItem' | 'setItem'>
-
-export function restore(raw: string): Data {
-  // v1 predates hours, sound, motion and focusMusic. The schemas only fill
-  // absent optional fields. Future versions need an explicit migration here.
-  return dataSchema.parse(JSON.parse(raw))
+const historyKey = 'daymark-history'
+type Local = Pick<Storage, 'getItem' | 'setItem'> & Partial<Pick<Storage, 'removeItem'>>
+export type Saved = {
+  raw: string | null
+  legacy: string | null
+  modern: string | null
+  data: Data
+  migrate?: boolean
 }
 
-export type Saved = { raw: string | null; data: Data }
 export function openPlan(storage: Local): Saved {
-  const raw = storage.getItem(key)
-  if (raw !== null) return { raw, data: restore(raw) }
-  if ([previousKey, beforeUpdateKey, protectedKey].some((k) => storage.getItem(k) !== null))
+  const legacy = storage.getItem(key)
+  const modern = storage.getItem(modernKey)
+  if (legacy !== null) {
+    const prior = restore(legacy)
+    if (modern === null) {
+      // The first pin-aware release wrote extra fields directly to v1.
+      // Migrate only those clients immediately. Untouched v1 plans can wait
+      // until their first save so opening them is still read-only.
+      const migrate = requiresMigration(prior)
+      return { raw: legacy, legacy, modern, data: prior, migrate }
+    }
+    const full = decode(modern)
+    const data = mergeRollback(prior, full)
+    return { raw: JSON.stringify(data), legacy, modern, data, migrate: data !== full }
+  }
+  if (
+    [modernKey, previousKey, beforeUpdateKey, protectedKey, historyKey].some(
+      (k) => storage.getItem(k) !== null,
+    )
+  )
     throw Error('Missing current plan')
-  return { raw: null, data: initialData() }
+  return { raw: null, legacy, modern, data: initialData() }
 }
 
+export function unchanged(storage: Local, base: Pick<Saved, 'legacy' | 'modern'>) {
+  return storage.getItem(key) === base.legacy && storage.getItem(modernKey) === base.modern
+}
 export function sameSchedule(a: Data, b: Data) {
   return (['routine', 'dates', 'hours', 'prefs', 'windows'] as const).every(
     (field) => a[field] === b[field] || JSON.stringify(a[field]) === JSON.stringify(b[field]),
   )
 }
-
 export class StalePlan extends Error {}
 
-// Keep one independent, byte-for-byte checkpoint from first launch of this
-// build. Later edits and ordinary reloads only affect the edit history.
+type Entry = { at: number; raw: string }
+export function history(storage: Local): Entry[] {
+  try {
+    const entries = JSON.parse(storage.getItem(historyKey) ?? '[]')
+    if (Array.isArray(entries))
+      return entries.filter((e) => Number.isSafeInteger(e?.at) && typeof e.raw === 'string').slice(0, 5)
+  } catch {}
+  return []
+}
+function archive(storage: Local, raw: string) {
+  // History is optional. Never let it displace the current plan or either
+  // guaranteed checkpoint, even on a nearly full phone.
+  try {
+    const entries = [{ at: Date.now(), raw }, ...history(storage).filter((e) => e.raw !== raw)].slice(
+      0,
+      5,
+    )
+    while (entries.length && JSON.stringify(entries).length > 512000) entries.pop()
+    storage.setItem(historyKey, JSON.stringify(entries))
+  } catch {}
+}
 export function beginRelease(storage: Local, base: Saved, release: string | null) {
   if (!release || storage.getItem(releaseKey) === release) return
-  if (storage.getItem(key) !== base.raw) throw new StalePlan()
+  if (!unchanged(storage, base)) throw new StalePlan()
   if (base.raw !== null) storage.setItem(beforeUpdateKey, base.raw)
   storage.setItem(releaseKey, release)
 }
 
-// The caller holds the origin's write lock. Recheck even in browsers without
-// Web Locks and for tabs suspended before they received a storage event.
+// Both versions share one Web Lock. Keep the old client readable, reverting
+// its mirror if writing the full record fails (for example a quota error).
+function persist(storage: Local, base: Pick<Saved, 'legacy' | 'modern'>, data: Data): Saved {
+  const modern = encode(data)
+  const checked = decode(modern)
+  const legacy = JSON.stringify(dataSchema.parse(classicPlan(checked)))
+  if (!unchanged(storage, base)) throw new StalePlan()
+  storage.setItem(key, legacy)
+  try {
+    storage.setItem(modernKey, modern)
+  } catch (error) {
+    if (base.legacy === null) storage.removeItem?.(key)
+    else storage.setItem(key, base.legacy)
+    throw error
+  }
+  return { raw: JSON.stringify(checked), modern, legacy, data }
+}
+
 export function writePlan(
   storage: Local,
   base: Saved,
@@ -51,17 +108,23 @@ export function writePlan(
   release: string | null = null,
 ): Saved {
   if (release && storage.getItem(releaseKey) !== release) throw new StalePlan()
-  if (storage.getItem(key) !== base.raw) throw new StalePlan()
-  const raw = JSON.stringify(next)
-  if (raw === base.raw) return base
-  // Validate exactly what the next release will read, before touching either copy.
-  restore(raw)
-  if (base.raw !== null && (replacing || !sameSchedule(base.data, next))) {
-    storage.setItem(previousKey, base.raw)
+  if (!unchanged(storage, base)) throw new StalePlan()
+  if (!base.migrate && JSON.stringify(next) === base.raw) return base
+  const checkpoint = base.raw !== null && (replacing || !sameSchedule(base.data, next))
+  if (base.migrate && base.modern) {
+    // Rollbacks can regenerate whole weeks. Save the original modern version
+    // before consolidating the returning client's edits.
+    const prior = decode(base.modern)
+    if (!sameSchedule(prior, base.data)) archive(storage, JSON.stringify(prior))
   }
-  if (storage.getItem(key) !== base.raw) throw new StalePlan()
-  storage.setItem(key, raw)
-  return { raw, data: next }
+  if (checkpoint) {
+    restore(JSON.stringify(next))
+    storage.setItem(previousKey, base.raw!)
+  }
+  const saved = persist(storage, base, next)
+  markWidgetChange(storage, base.data, next, checkpoint || !!base.migrate)
+  if (checkpoint) archive(storage, base.raw!)
+  return saved
 }
 
 export function withPlanLock<T>(task: () => T): Promise<T> {
@@ -69,17 +132,22 @@ export function withPlanLock<T>(task: () => T): Promise<T> {
   return Promise.resolve().then(task)
 }
 
-// An incompatible record stays untouched until the user confirms a replacement.
-// Keep its exact bytes separately, even if a previous plan already exists.
-export function recoverPlan(storage: Local, original: string | null, backup: Data) {
-  const raw = JSON.stringify({ ...backup, notices: false })
-  restore(raw)
-  if (storage.getItem(key) !== original) throw new StalePlan()
-  if (original !== null) {
+// Protect both originals, including an unknown future format. A second
+// recovery may never overwrite an unrelated protected record.
+export function recoverPlan(
+  storage: Local,
+  original: string | null,
+  backup: Data,
+  modern: string | null = null,
+) {
+  const base = { legacy: original, modern }
+  if (!unchanged(storage, base)) throw new StalePlan()
+  const preserved = modern === null ? original : JSON.stringify(base)
+  if (preserved !== null) {
     const protectedRaw = storage.getItem(protectedKey)
-    if (protectedRaw !== null && protectedRaw !== original) throw new Error('Already protected')
-    storage.setItem(protectedKey, original)
+    if (protectedRaw !== null && protectedRaw !== preserved) throw new Error('Already protected')
+    storage.setItem(protectedKey, preserved)
   }
-  if (storage.getItem(key) !== original) throw new StalePlan()
-  storage.setItem(key, raw)
+  persist(storage, base, { ...backup, notices: false })
+  markWidgetChange(storage, backup, backup, true)
 }

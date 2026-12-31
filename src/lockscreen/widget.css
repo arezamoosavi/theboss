@@ -123,3 +123,16 @@
   font-weight: 450;
   margin-top: 2px;
 }
+.tools .icon-btn:has(.widget-change) {
+  position: relative;
+}
+.widget-change {
+  position: absolute;
+  right: 6px;
+  top: 5px;
+  height: 10px;
+  width: 10px;
+  background: var(--accent);
+  border: 1.5px solid var(--paper);
+  border-radius: 50%;
+}

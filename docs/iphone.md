@@ -10,6 +10,8 @@
 
 Daymark stays in the installed web app. [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) runs a small [widget script](../src/lockscreen/Daymark.js) on your iPhone. The rectangular version shows the current title, **No phone** when active, the end time and an optional cue. See the [Daymark setup preview](widget.png). The actual Lock Screen uses the iPhone’s widget styling.
 
+If Daymark is already installed in Scriptable, **replace the contents of the existing Daymark script once** using the new **Copy widget code**. Send a fresh plan afterwards. When a phone-free window ends before or after your task, the updated rectangular widget uses its third line for the separate deadline.
+
 ### Set up once
 
 1. Install Scriptable. In Daymark, open **Bell → Lock Screen widget → Set up on iPhone**. Tap **Copy widget code**. This copies only the program. Your plan stays in Daymark at this step.
@@ -24,21 +26,33 @@ The copy contains the weekly routine, exceptions for today and the next six date
 
 **Send a new copy after changes** such as checking off a task, rescuing the day, changing a phone-free rule or starting or stopping a timer. The script uses the iPhone clock to follow the imported schedule. After the seven dates, it continues with the repeating routine. You only need to copy the code again when the script itself changes.
 
+An orange dot on the bell tells you the plan changed since you created a widget file. The timestamp in **Lock Screen widget** records when Daymark made the file. Only Scriptable can confirm an import. **Forget export reminder** clears the dot and timestamp while leaving the imported copy in place.
+
 The widget asks to refresh at activity and phone-rule boundaries. [iOS chooses the actual refresh time](https://scriptable.app/docs/reference/listwidget/#refreshafterdate), so a short sprint may be missed. If the displayed end time has passed, check Today. To verify the last import, run Daymark in Scriptable and choose **Preview widget**.
 
 Hiding the web banner does not remove a separate widget. Remove it in Lock Screen customization to hide it immediately. To clear its saved schedule, run Daymark in Scriptable and choose **Remove plan**.
+
+### During music playback
+
+Open **Bell → Lock Screen widget** and turn on **Live activity in audio controls** if available. Daymark can update the [media title and subtitle](https://developer.mozilla.org/en-US/docs/Web/API/MediaSession/metadata) as the current activity changes. This works independently of the Scriptable file. It requires Daymark audio, a visible in-app banner and support from the media player. iOS can suspend updates.
+
+The setting starts off. When enabled it can reveal titles, times and phone rules to anyone looking at the Lock Screen or connected media displays. Your custom banner message stays private in audio controls. Disable the switch to return to track names.
 
 ## Keep edits after an update
 
 Open the same Home Screen icon after a release. A weekly default belongs in **Routines**. Changes from Today or Week apply to one date. The laptop and phone each keep their own copy.
 
-In Settings, **Before last update** holds the plan from when this installation first opened a new build. **Previous plan** holds the copy from before the last schedule edit or restore. Download the current plan first if you want to keep both. Confirming a restore replaces this device’s whole plan, settings and insights.
+In Settings, **Before last update** holds the plan from when this installation first opened a new build. **Previous plan** holds the copy from before the last schedule edit or restore. **Earlier plans** shows additional dated copies when available. Daymark retains up to five recent checkpoints within a local size limit.
 
-Keep a separate backup file before changing domains, clearing storage or deleting Daymark. Both automatic copies share this installation's storage. See [release and recovery instructions](../README.md#keep-your-edits-through-releases).
+To recover one routine, open the copy you want, choose **What to restore**, select the weekday and tap **Restore selected schedule**. Date-specific changes stay in place. Choose **Today only** to restore the current date and its hours. **Schedule from today onward** also brings back routines, upcoming overrides and phone rules. Each of these choices keeps your settings, music and Insights. **Everything** replaces the entire plan, settings and Insights and switches off device alerts.
+
+Keep a separate backup file before changing domains, clearing storage or deleting Daymark. All automatic copies share this installation’s storage. See [release and recovery instructions](../README.md#keep-your-edits-through-releases).
 
 ## Protect a time or restart today
 
 For a weekly walk, open **Routines**, choose its weekday, tap the walk and enable **Pin this time**. To protect a single date, use **Week**. You can review pins, completed blocks and changes to other edits on the [week preview](preview.png).
+
+The orange dot on the timeline shows where you are between waking and bedtime. Check **Next pin** for your closest upcoming appointment. Quick sessions and sprint audio stop for pins, including an appointment added after the timer started.
 
 When the day slips, tap **Rescue my day** under the banner. In the [afternoon example](rescue.png) a ten-minute walk leads into a short focus block. You can undo it after reopening the app. Do that before editing the day or checking off a rescheduled block. An existing calendar export stays fixed.
 

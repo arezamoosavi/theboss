@@ -7,6 +7,7 @@ import {
   everyDay,
   getDay,
   isActive,
+  reconcileTimer,
   shift,
   weekday,
   type Data,
@@ -14,24 +15,31 @@ import {
 import {
   beginRelease,
   key,
-  restore,
+  openPlan,
+  modernKey,
+  unchanged,
   sameSchedule,
   StalePlan,
   withPlanLock,
   writePlan,
   type Saved,
 } from './storage'
+import { captureCompletions } from './insights'
 export { restore } from './storage'
+
+function hydrate(data: Data) {
+  return reconcileTimer(captureCompletions(data), new Date())
+}
 
 export function useDevice(initial: Saved) {
   const [release] = useState(
     () => document.querySelector<HTMLMetaElement>('meta[name="daymark-release"]')?.content ?? null,
   )
-  const [data, render] = useState(initial.data)
+  const [data, render] = useState(() => hydrate(initial.data))
   const [error, setError] = useState('')
   const [externalEdit, notifyEdit] = useState(0)
   const saved = useRef(initial)
-  const latest = useRef(initial.data)
+  const latest = useRef(data)
   const pending = useRef(0)
   const generation = useRef(0)
   const paused = useRef(false)
@@ -47,7 +55,10 @@ export function useDevice(initial: Saved) {
   // Update the visible mix/session immediately for the audio gesture. Writes
   // from this tab run in order, even when two actions share a single tap.
   async function setData(action: Data | ((d: Data) => Data)) {
-    const next = typeof action === 'function' ? action(latest.current) : action
+    const next = reconcileTimer(
+      typeof action === 'function' ? action(latest.current) : action,
+      new Date(),
+    )
     publish(next)
     if (paused.current) return false
     pending.current++
@@ -75,7 +86,8 @@ export function useDevice(initial: Saved) {
     void withPlanLock(() => beginRelease(localStorage, initial, release)).catch(() => {
       pause('Couldn’t create a copy before this update.')
     })
-    if (initial.raw === null) void setData(initial.data)
+    if (initial.raw === null || initial.migrate || data.session?.end !== initial.data.session?.end)
+      void setData(data)
     // Navigation can cancel pending Web Lock callbacks. Flush the last local
     // revision synchronously, with the same stale-tab and build checks.
     function flush() {
@@ -88,15 +100,15 @@ export function useDevice(initial: Saved) {
       }
     }
     function sync(event: StorageEvent | PageTransitionEvent) {
-      if ('key' in event && event.key !== key && event.key !== null) return
+      if ('key' in event && event.key !== key && event.key !== modernKey && event.key !== null) return
       if (pending.current || paused.current) return
       try {
-        const raw = localStorage.getItem(key)
-        if (raw === saved.current.raw) return
-        if (raw === null) throw Error()
-        const next = restore(raw)
+        if (unchanged(localStorage, saved.current)) return
+        const plan = openPlan(localStorage)
+        if (plan.raw === null) throw Error()
+        const next = hydrate(plan.data)
         if (!sameSchedule(saved.current.data, next)) notifyEdit((count) => count + 1)
-        saved.current = { raw, data: next }
+        saved.current = plan
         publish(next)
       } catch {
         pause('The saved plan was removed or needs a different version of Daymark.')
@@ -143,10 +155,10 @@ export function useDevice(initial: Saved) {
       document.removeEventListener('visibilitychange', visibility)
     }
   }, [])
-  async function replace(d: Data) {
+  async function replace(d: Data, selective = false) {
     pending.current++
     try {
-      const next = { ...d, notices: false }
+      const next = hydrate(selective ? d : { ...d, notices: false })
       await withPlanLock(() => {
         saved.current = writePlan(localStorage, saved.current, next, true, release)
         publish(next)

@@ -1,0 +1,337 @@
+.today-layout > *,
+.agenda {
+  min-width: 0;
+}
+.now-controls,
+.live-timing,
+.dayline,
+.next-pin {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.now-controls {
+  justify-content: space-between;
+  margin-top: 21px;
+}
+.live-timing svg {
+  color: #ffbf83;
+}
+.live-timing strong,
+.live-timing span {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.live-timing strong {
+  font-size: 1.18rem;
+  font-weight: 680;
+  letter-spacing: -0.025em;
+}
+.live-timing span {
+  font-size: 0.83rem;
+  color: #e5eee9;
+  margin-top: 2px;
+}
+.finish-block {
+  border-radius: 40px;
+  min-height: 44px;
+  padding: 0 17px;
+  font-size: 0.92rem;
+}
+.phone-deadline {
+  margin-top: 8px;
+  color: #ffdeac;
+  font-weight: 620;
+  font-size: 0.92rem;
+}
+.hero .sprint-music[aria-pressed='false'] {
+  background: #e2fff00e;
+  box-shadow: inset 0 0 0 1px #e2fff04a;
+}
+.agenda .section-heading {
+  margin-bottom: 4px;
+}
+.dayline {
+  gap: 6px;
+  font-size: 0.77rem;
+  font-weight: 580;
+  color: #566a63;
+  font-variant-numeric: tabular-nums;
+  margin: 0 0 9px;
+  padding-block: 4px 11px;
+}
+.day-track {
+  flex: 1;
+  background: #e5e9e1;
+  border-radius: 8px;
+  height: 7px;
+  position: relative;
+  margin-inline: 5px;
+}
+.day-track i {
+  position: absolute;
+  height: 100%;
+  border-radius: 2px;
+  background: #709e8c;
+  box-shadow: inset -1.5px 0 var(--paper);
+}
+.day-track i:first-child {
+  border-radius: 6px 2px 2px 6px;
+}
+.day-track i:last-of-type {
+  border-radius: 2px 6px 6px 2px;
+}
+.day-track .past {
+  background: #ced8d0;
+}
+.day-track .present {
+  background: #f6975d;
+}
+.day-track .fixed {
+  background: var(--ink);
+}
+.day-track b {
+  position: absolute;
+  top: 50%;
+  height: 13px;
+  width: 13px;
+  transform: translate(-50%, -50%);
+  background: #ec6737;
+  border: 2px solid #fffaf3;
+  box-shadow: 0 1px 5px #1a2e2540;
+  border-radius: 50%;
+}
+.next-pin {
+  font-size: 0.9rem;
+  font-weight: 600;
+  gap: 6px;
+  color: var(--green);
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  background: #e9efe5;
+  border-radius: 12px;
+}
+.quick {
+  margin-top: 24px;
+}
+.current-column .reset-strip {
+  justify-content: space-between;
+  padding-inline: 5px;
+}
+.agenda {
+  margin-top: 12px;
+}
+@media (min-width: 761px) {
+  .today-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(352px, 1fr);
+    gap: clamp(24px, 3.2vw, 46px);
+  }
+  .current-column {
+    display: flex;
+    flex-direction: column;
+  }
+  .current-column .hero {
+    --base: #0c3031;
+    flex: 1;
+    align-items: flex-end;
+    min-height: 455px;
+    max-height: 590px;
+    background-size: cover;
+    background-position: 79% center;
+    padding: 36px;
+    border-radius: 30px;
+  }
+  .current-column .hero.evening {
+    --base: #101f36;
+  }
+  .current-column .hero.sunset {
+    --base: #1b233b;
+  }
+  .current-column .hero:before {
+    background:
+      linear-gradient(
+        180deg,
+        #071d2085,
+        transparent 23%,
+        transparent 33%,
+        color-mix(in srgb, var(--base) 83%, transparent) 63%,
+        var(--base) 90%
+      ),
+      linear-gradient(35deg, var(--base) 5%, transparent 65%);
+  }
+  .current-column .hero-content {
+    width: 100%;
+    position: static;
+  }
+  .current-column .hero-title {
+    padding-top: 105px;
+  }
+  .current-column .hero h2 {
+    font-size: clamp(2.6rem, 4vw, 3.55rem);
+    margin: 0 0 10px;
+  }
+  .current-column .hero h2.long {
+    font-size: clamp(2rem, 3.1vw, 2.8rem);
+  }
+  .current-column .labels {
+    position: absolute;
+    top: 28px;
+    left: 32px;
+    text-shadow: 0 1px 5px #061918;
+  }
+  .current-column .hero-tools {
+    top: 23px;
+    right: 24px;
+  }
+  .current-column .badge {
+    background: #0d2826aa;
+  }
+  .current-column .sprint-actions {
+    gap: 14px;
+    margin-top: 24px;
+  }
+  .current-column .sprint-actions button {
+    min-height: 50px;
+    padding-inline: 23px;
+  }
+  .current-column .sprint-start {
+    min-width: 194px;
+  }
+  .current-column .reset-strip {
+    padding-top: 10px;
+  }
+  .agenda {
+    margin: 0;
+  }
+  .agenda .section-heading {
+    margin: 0 0 11px;
+  }
+  .agenda .dayline {
+    margin-bottom: 4px;
+  }
+  .agenda .block-item {
+    min-height: 77px;
+  }
+  .quick .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+  }
+  .quick .tile {
+    aspect-ratio: 1.74;
+  }
+  .quick {
+    margin-top: 26px;
+  }
+}
+@media (min-width: 761px) and (max-width: 980px) {
+  .current-column .hero {
+    padding: 24px;
+    max-height: none;
+  }
+  .current-column .hero-tools {
+    top: 18px;
+    right: 14px;
+    gap: 5px;
+  }
+  .current-column .labels {
+    left: 16px;
+    top: 22px;
+    gap: 4px;
+    font-size: 0.68rem;
+  }
+  .current-column .badge {
+    padding: 5px 8px;
+    font-size: 0.72rem;
+  }
+  .current-column .reset-strip {
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .current-column .sprint-actions {
+    gap: 8px;
+  }
+  .current-column .sprint-actions button {
+    padding-inline: 13px;
+    min-width: 0;
+    font-size: 0.9rem;
+  }
+  .quick .tile {
+    aspect-ratio: 1.35;
+  }
+}
+@media (max-width: 760px) {
+  .current-column .hero {
+    min-height: 322px;
+    border-radius: 24px;
+  }
+  .hero .sprint-actions {
+    margin-top: 17px;
+  }
+  .now-controls {
+    margin-top: 17px;
+  }
+  .live-timing svg {
+    width: 37px;
+    height: 37px;
+  }
+  .live-timing strong {
+    font-size: 1.05rem;
+  }
+  .live-timing span {
+    font-size: 0.77rem;
+  }
+  .agenda {
+    margin-top: 6px;
+  }
+}
+@media (max-width: 380px) {
+  .current-column .hero-title {
+    padding-top: 105px;
+  }
+  .current-column .hero h2 {
+    font-size: 1.92rem;
+  }
+  .current-column .hero {
+    padding-bottom: 18px;
+  }
+  .live-timing {
+    gap: 8px;
+  }
+  .finish-block {
+    padding-inline: 12px;
+  }
+}
+
+/* The tallest titles can reach the bright portion of the illustration. */
+.current-column .hero:has(h2.long) {
+  max-height: none;
+}
+.current-column .hero:has(h2.long) .hero-title,
+.large .current-column .hero-title {
+  text-shadow: 0 1px 5px #071719b3;
+}
+@media (min-width: 761px) {
+  .current-column .hero:has(h2.long)::before {
+    background: linear-gradient(
+      180deg,
+      #071d2085,
+      transparent 11%,
+      color-mix(in srgb, var(--base) 75%, transparent) 25%,
+      var(--base) 92%
+    );
+  }
+}
+@media (max-width: 380px) {
+  .current-column .hero:not(.immersive):before {
+    background:
+      linear-gradient(#071c29a6, transparent 78px, #081f2c88 125px, #081e2a99 148px, transparent 220px),
+      linear-gradient(transparent 117px, var(--base, #0c3031) 225px);
+  }
+  .current-column .hero.sunset {
+    --base: #1b233b;
+  }
+  .current-column .hero.evening {
+    --base: #101f36;
+  }
+}

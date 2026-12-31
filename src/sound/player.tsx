@@ -40,7 +40,13 @@ import './sound.css'
 
 type State = 'idle' | 'loading' | 'playing' | 'paused' | 'error'
 
-export function useSound(mix: Mix, save: (next: Mix) => void, activityEnd: number, activityId: string) {
+export function useSound(
+  mix: Mix,
+  save: (next: Mix) => void,
+  activityEnd: number,
+  activityId: string,
+  label?: { title: string; detail: string },
+) {
   const [state, setState] = useState<State>('idle')
   const [until, setUntil] = useState<number | null>(null)
   const [problem, setProblem] = useState('')
@@ -133,14 +139,14 @@ export function useSound(mix: Mix, save: (next: Mix) => void, activityEnd: numbe
     setSceneMix(next)
     play(next, activityEnd)
   }
-  function startSprint(end: number, enabled: boolean) {
+  function startSprint(end: number, enabled: boolean, start: number) {
     setSceneMix(null)
     if (enabled && hasAudio(mix)) {
       const next = { ...mix, withSprints: true }
       setSprint(true)
       expectedMix.current = next
       save(next)
-      previousId.current = 'session-' + end
+      previousId.current = 'session-' + start
       play(next, end)
     } else {
       if (mix.withSprints) change({ withSprints: false })
@@ -206,15 +212,15 @@ export function useSound(mix: Mix, save: (next: Mix) => void, activityEnd: numbe
   const title = mixName(playingMix)
   useEffect(() => {
     if (!started || !navigator.mediaSession) return
-    // Never put private block titles or schedule details on the Lock Screen.
+    // Activity labels require explicit consent on this installation.
     navigator.mediaSession.playbackState = active ? 'playing' : 'paused'
     if (typeof MediaMetadata !== 'undefined')
       navigator.mediaSession.metadata = new MediaMetadata({
-        title,
-        artist: 'Daymark',
+        title: label?.title ?? title,
+        artist: label?.detail ?? 'Daymark',
         artwork: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }],
       })
-  }, [started, active, title])
+  }, [started, active, title, label?.title, label?.detail])
   useEffect(() => () => player.current?.dispose(), [])
   return {
     state,

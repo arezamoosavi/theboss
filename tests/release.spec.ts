@@ -5,6 +5,12 @@ import { preview } from 'vite'
 const fixture = readFileSync('tests/fixtures/daymark-v1.json', 'utf8')
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const saved = (page: Page) => page.evaluate(() => localStorage.getItem('daymark-v1'))
+const fullPlan = (page: Page) =>
+  page.evaluate(
+    () =>
+      JSON.parse(localStorage.getItem('daymark-v2') ?? 'null')?.plan ??
+      JSON.parse(localStorage.getItem('daymark-v1')!),
+  )
 const setTime = (page: Page) => page.clock.setFixedTime(new Date('2026-12-31T10:00:00Z'))
 async function seed(page: Page, raw: string) {
   await setTime(page)
@@ -78,7 +84,7 @@ test('a production worker upgrade preserves edited weekly and single-date tasks'
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await button(page, 'Complete Breakfast with a friend').click()
     await expect.poll(async () => JSON.parse((await saved(page))!).done['2026-12-31']?.length).toBe(1)
-    const before = JSON.parse((await saved(page))!)
+    const before = await fullPlan(page)
     expect(before.routine[3][0]).toMatchObject({
       title: 'Outside before email',
       start: 427,
@@ -111,7 +117,7 @@ test('a production worker upgrade preserves edited weekly and single-date tasks'
     await expect(button(next, 'Undo completion of Breakfast with a friend')).toBeVisible()
     await button(next, 'Routines').click()
     await expect(next.locator('.block-main').first()).toContainText('Outside before email')
-    const after = JSON.parse((await saved(next))!)
+    const after = await fullPlan(next)
     const snapshot = await next.evaluate(() => localStorage.getItem('daymark-before-update'))
     expect(JSON.parse(snapshot!)).toEqual(before)
     for (const field of ['prefs', 'routine', 'dates', 'hours', 'windows', 'done', 'sound'])

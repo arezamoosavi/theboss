@@ -381,41 +381,6 @@ main {
   max-width: 29rem;
   font-weight: 440;
 }
-.time-wrap {
-  position: relative;
-  width: min(385px, 89%);
-  margin-top: 37px;
-}
-.time-wrap > svg {
-  position: absolute;
-  left: 0;
-  top: 0.12rem;
-}
-.timing .row {
-  padding-left: 25px;
-  font-size: 0.93rem;
-  font-weight: 530;
-  line-height: 1.35;
-  letter-spacing: 0.002em;
-  font-variant-numeric: tabular-nums;
-}
-.timing .row span:last-child {
-  font-size: 0.87rem;
-  font-weight: 500;
-}
-.track {
-  height: 5px;
-  border-radius: 6px;
-  background: #ffffff47;
-  overflow: hidden;
-  margin-top: 12px;
-}
-.track > div {
-  background: #ff9358;
-  border-radius: 6px;
-  height: 100%;
-  transition: width 0.6s;
-}
 .stop {
   border-radius: 50px;
   min-height: 40px;
@@ -435,7 +400,6 @@ main {
 .immersive .hero-tools {
   top: calc(24px + env(safe-area-inset-top));
 }
-.columns,
 .week-grid {
   display: grid;
   grid-template-columns: 1.42fr 1fr;
@@ -443,7 +407,6 @@ main {
   margin-top: 32px;
   align-items: start;
 }
-.columns > *,
 .week-grid > * {
   min-width: 0;
 }
@@ -1061,10 +1024,6 @@ details p {
   .hero-content {
     width: 63%;
   }
-  .columns {
-    grid-template-columns: 1.21fr 1fr;
-    gap: 34px;
-  }
   .tile {
     aspect-ratio: 1.35;
   }
@@ -1114,10 +1073,6 @@ details p {
   }
   .block-main {
     gap: 12px;
-  }
-  .columns {
-    gap: 26px;
-    margin-top: 24px;
   }
   .week-grid {
     grid-template-columns: 1fr;
@@ -1283,28 +1238,6 @@ details p {
     font-size: 1rem;
     max-width: 100%;
   }
-  .time-wrap {
-    width: 100%;
-    margin-top: 24px;
-  }
-  .timing .row {
-    font-size: 0.86rem;
-  }
-  .timing .row span:last-child {
-    font-size: 0.8rem;
-  }
-  .time-wrap > svg {
-    width: 15px;
-    top: 0;
-  }
-  .track {
-    height: 4px;
-  }
-  .columns {
-    grid-template-columns: 1fr;
-    gap: 24px;
-    margin-top: 22px;
-  }
   .section-heading {
     margin-bottom: 7px;
   }
@@ -1371,9 +1304,6 @@ details p {
   }
   .immersive p {
     font-size: 1.2rem;
-  }
-  .immersive .time-wrap {
-    margin-top: 44px;
   }
   .week-grid {
     margin-top: 0;
@@ -1695,12 +1625,6 @@ select.compact {
 .sprint-actions .sprint-music[aria-pressed='false']:hover {
   background: #ffffff17;
 }
-.hero:has(.sprint-actions) .time-wrap {
-  margin-top: 24px;
-}
-.hero .track {
-  overflow: visible;
-}
 .hero:not(.evening) .hero-title {
   text-shadow: 0 2px 12px #0a242779;
 }
@@ -1708,24 +1632,6 @@ select.compact {
   .hero:not(.evening):before {
     background: linear-gradient(90deg, #062123a6, #08282773 36%, transparent 61%);
   }
-}
-.track > div {
-  position: relative;
-  background: linear-gradient(90deg, #ff8753, #ffc281);
-}
-.track > div:after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  right: 0;
-  transform: translate(50%, -50%);
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #ffe2ae;
-  box-shadow:
-    0 0 0 4px #ffb2642b,
-    0 0 11px #ffa86988;
 }
 .hero.evening {
   background-image: url(/night.svg);
@@ -1740,9 +1646,6 @@ select.compact {
 }
 .evening .badge {
   background: #111c388a;
-}
-.evening .track > div {
-  background: linear-gradient(90deg, #ac98e6, #ffd3a1);
 }
 @media (max-width: 760px) {
   .hero.evening:not(.immersive):before {
@@ -1797,9 +1700,6 @@ select.compact {
 .hero.sunset {
   background-image: url(/sunset.svg);
   background-color: #1b233b;
-}
-.sunset .track > div {
-  background: linear-gradient(90deg, #ff9779, #ffda94);
 }
 @media (min-width: 761px) {
   .hero:is(.dawn, .coast, .sunset):before {
@@ -1862,9 +1762,6 @@ select.compact {
 .reset-strip button {
   flex: none;
   min-height: 42px;
-}
-.reset-strip + .columns {
-  margin-top: 11px;
 }
 .compact-help,
 .plan-edits {
@@ -1946,9 +1843,6 @@ select.compact {
   }
   .reset-strip span {
     text-align: right;
-  }
-  .reset-strip + .columns {
-    margin-top: 6px;
   }
   .outdoors {
     padding: 16px;

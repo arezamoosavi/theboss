@@ -2,11 +2,14 @@ import { useState } from 'react'
 import { Check, Copy, Download, LockKeyhole, Share, Smartphone } from 'lucide-react'
 import { Modal, Toggle } from '../shared'
 import { current, type Data } from '../model'
+import { usePlayerLabel, useWidgetExport, recordExport, forgetExport } from './preferences'
 import { widgetFile, widgetLabel } from './schedule'
 import script from './Daymark.js?raw'
 import './widget.css'
 
 export function WidgetSetup({ data, close }: { data: Data; close: () => void }) {
+  const last = useWidgetExport()
+  const player = usePlayerLabel()
   const [cues, setCues] = useState(false)
   const [copied, setCopied] = useState(false)
   const [manual, setManual] = useState(false)
@@ -28,6 +31,7 @@ export function WidgetSetup({ data, close }: { data: Data; close: () => void }) 
     setBusy(true)
     setResult('')
     try {
+      const at = Date.now()
       const file = widgetFile(data, cues)
       if (share) {
         if (!navigator.canShare({ files: [file] })) {
@@ -49,6 +53,7 @@ export function WidgetSetup({ data, close }: { data: Data; close: () => void }) 
           'Keep Daymark-widget.txt in On My iPhone. Run Daymark in Scriptable and choose the file.',
         )
       }
+      recordExport(at)
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') return
       setResult(
@@ -70,15 +75,30 @@ export function WidgetSetup({ data, close }: { data: Data; close: () => void }) 
           <div>
             <strong>{label.title}</strong>
             <b>
-              {label.phone && label.title !== 'No phone' ? 'No phone · ' : ''}Until {label.until}
+              {label.phone && !label.phoneUntil && label.title !== 'No phone' ? 'No phone · ' : ''}Until{' '}
+              {label.until}
             </b>
-            {label.cue && <small>{label.cue}</small>}
+            {label.phoneUntil ? (
+              <small>No phone until {label.phoneUntil}</small>
+            ) : (
+              label.cue && <small>{label.cue}</small>
+            )}
           </div>
         </section>
         <p>
           Scriptable follows a local copy while Daymark is closed. Resend it after changes. iOS can
           refresh late, so check the end time.
         </p>
+        {last && (
+          <p className="hint">
+            {last.changed
+              ? 'Plan changed. Send a fresh copy.'
+              : last.expired
+                ? 'Your file now follows the weekly routine. Resend it for custom dates.'
+                : 'Last file created on this device.'}{' '}
+            {last.date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+          </p>
+        )}
         <details className="widget-guide">
           <summary>
             <Smartphone size={17} /> Set up on iPhone
@@ -149,6 +169,20 @@ export function WidgetSetup({ data, close }: { data: Data; close: () => void }) 
             {result}
           </p>
         )}
+        {last && (
+          <button
+            className="text-button"
+            onClick={() => {
+              try {
+                forgetExport()
+              } catch {
+                setResult('Couldn’t remove the export reminder. Check storage and try again.')
+              }
+            }}
+          >
+            Forget export reminder
+          </button>
+        )}
         <details className="widget-guide">
           <summary>When to update or remove it</summary>
           <p>
@@ -162,6 +196,20 @@ export function WidgetSetup({ data, close }: { data: Data; close: () => void }) 
             immediately.
           </p>
         </details>
+        {typeof MediaMetadata !== 'undefined' && navigator.mediaSession && (
+          <Toggle
+            label="Live activity in audio controls"
+            detail="While Daymark plays audio, show the current title, phone rule and end time in supported media controls. Anyone nearby can see them, including on connected displays."
+            checked={player.enabled}
+            change={(on) => {
+              try {
+                player.set(on)
+              } catch {
+                setResult('Couldn’t save the audio display preference. Check storage and try again.')
+              }
+            }}
+          />
+        )}
       </div>
     </Modal>
   )

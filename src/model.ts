@@ -104,6 +104,9 @@ export const dataSchema = z.strictObject({
   windows: z.array(windowSchema),
   done: z.record(z.iso.date(), z.array(id)),
   session: quickSchema.nullable(),
+  completed: z
+    .record(z.iso.date(), z.record(id, z.strictObject({ kind, offline: z.boolean() })))
+    .optional(),
   sprints: z.record(z.iso.date(), z.int().nonnegative()).optional(),
   outside: z.record(z.iso.date(), z.int().min(0).max(1440)).optional(),
   rescue: z
@@ -132,6 +135,30 @@ export function at(day: string, time = 720) {
   const d = new Date(day + 'T00:00:00')
   d.setHours(0, time, 0, 0)
   return d
+}
+// Local clocks repeat at the autumn transition. Pick the occurrence on the
+// same side of the change as the live clock, only if the wall time matches.
+export function atOccurrence(day: string, time: number, now: Date) {
+  const first = at(day, time)
+  // A spring-forward gap has no instant at that wall time. End a block
+  // at the jump, rather than silently extending it by the missing hour.
+  const wall = ((time % 1440) + 1440) % 1440
+  if (minutes(first) > wall) {
+    const boundary = new Date(first)
+    while (
+      minutes(new Date(+boundary - 60000)) > wall &&
+      minutes(new Date(+boundary - 60000)) < minutes(boundary)
+    ) {
+      boundary.setTime(+boundary - 60000)
+    }
+    return boundary
+  }
+  const offset = now.getTimezoneOffset() - first.getTimezoneOffset()
+  if (!offset) return first
+  const candidate = new Date(+first + offset * 60000)
+  return dateKey(candidate) === dateKey(first) && minutes(candidate) === minutes(first)
+    ? candidate
+    : first
 }
 export function shift(day: string, n: number) {
   const d = at(day)
@@ -238,6 +265,26 @@ export function isActive(w: WindowRule, day: string, m: number) {
   const i = weekday(day)
   if (w.start < w.end) return w.days.includes(i) && m >= w.start && m < w.end
   return (w.days.includes(i) && m >= w.start) || (w.days.includes((i + 6) % 7) && m < w.end)
+}
+// End of the uninterrupted phone-free interval, in minutes from this
+// midnight. Include touching windows and the previous night's spillover.
+export function quietUntil(data: Data, day: string, minute: number) {
+  const intervals = data.windows
+    .filter((w) => w.enabled)
+    .flatMap((w) =>
+      [-1, 0, 1]
+        .filter((i) => w.days.includes((weekday(day) + i + 7) % 7))
+        .map((i) => ({
+          start: w.start + i * 1440,
+          end: w.end + (i + Number(w.end < w.start)) * 1440,
+        })),
+    )
+  let end = minute
+  for (const w of intervals.sort((a, b) => a.start - b.start)) {
+    if (w.start > end) break
+    end = Math.max(end, w.end)
+  }
+  return end
 }
 // A checkmark refers to a particular version of the day's blocks. Freeze that
 // version (including its sleep hours) before replacing the template it uses.
@@ -370,8 +417,53 @@ export function startTimer(kind: Kind, length: number, now: Date, source?: Block
   const stop = start + (source ? Math.min(length, sprintLimit) : length) * 60000
   if (!source) return { kind, start, end: stop }
   if (minutes(now) < source.start || minutes(now) >= source.end) return null
-  const end = Math.min(stop, +at(dateKey(now), source.end))
+  const end = Math.min(stop, +atOccurrence(dateKey(now), source.end, now))
   return end > start ? { kind, start, end, source } : null
+}
+// Pins also apply to ad-hoc timers. Check real minutes on offset-change
+// days so a second occurrence of a local time cannot hide a commitment.
+export function pinLimit(data: Data, now: Date, end: number, own?: string) {
+  const first = dateKey(now)
+  for (const day of [first, shift(first, 1)]) {
+    if (day !== first && +at(day, 0) >= end) break
+    const pins = getDay(data, day).filter(
+      (b) => b.pinned && (day !== first || b.id !== own) && !data.done[day]?.includes(b.id),
+    )
+    if (!pins.length) continue
+    if (now.getTimezoneOffset() !== new Date(end).getTimezoneOffset()) {
+      // Quick sessions last at most one hour.
+      const stop = Math.min(end, +at(day, 1440))
+      for (let t = Math.max(+now, +at(day, 0)); t < stop; t = (Math.floor(t / 60000) + 1) * 60000) {
+        const m = minutes(new Date(t))
+        if (pins.some((p) => p.start <= m && m < p.end)) return t
+      }
+    } else {
+      for (const pin of pins) {
+        if (atOccurrence(day, pin.end, now) <= now) continue
+        end = Math.min(end, Math.max(+now, +atOccurrence(day, pin.start, now)))
+      }
+    }
+  }
+  return end
+}
+export function reconcileTimer(data: Data, now: Date): Data {
+  const s = data.session
+  if (!s || s.start > +now || s.end <= +now) return data
+  let source = s.source
+  let end = s.end
+  if (source) {
+    const day = dateKey(now)
+    const b = getDay(data, day).find((b) => b.id === s.source!.id)
+    const m = minutes(now)
+    if (!b || b.kind !== s.kind || b.start > m || b.end <= m || data.done[day]?.includes(b.id))
+      return { ...data, session: null }
+    source = b
+    end = Math.min(end, +atOccurrence(day, b.end, now))
+  }
+  end = pinLimit(data, now, end, source?.id)
+  if (end <= +now) return { ...data, session: null }
+  if (end === s.end && source === s.source) return data
+  return { ...data, session: { ...s, source, end } }
 }
 export function finishTimer(data: Data, time: number): Data {
   const timer = data.session
@@ -381,6 +473,7 @@ export function finishTimer(data: Data, time: number): Data {
   return { ...data, session: null, sprints: { ...data.sprints, [day]: (data.sprints?.[day] ?? 0) + 1 } }
 }
 export function current(data: Data, now: Date) {
+  data = reconcileTimer(data, now)
   const day = dateKey(now),
     m = minutes(now),
     blocks = getDay(data, day)
@@ -391,6 +484,7 @@ export function current(data: Data, now: Date) {
   const done = scheduled && data.done[day]?.includes(scheduled.id)
   let title: string, message: string, start: Date, end: Date, offline: boolean
   const window = activeWindows[0]
+  const quietEnd = window ? atOccurrence(day, quietUntil(data, day, m), now) : undefined
   if (session) {
     start = new Date(session.start)
     end = new Date(session.end)
@@ -398,8 +492,8 @@ export function current(data: Data, now: Date) {
     if (session.source) ({ title, message, offline } = session.source)
   } else if (scheduled && !done) {
     ;({ title, message, offline } = scheduled)
-    start = at(day, scheduled.start)
-    end = at(day, scheduled.end)
+    start = atOccurrence(day, scheduled.start, now)
+    end = atOccurrence(day, scheduled.end, now)
   } else {
     const { wake, bed } = hoursFor(data, day)
     const night = m < wake || m >= bed
@@ -425,11 +519,13 @@ export function current(data: Data, now: Date) {
         : m < bed
           ? bed
           : 1440 + Math.min(hoursFor(data, tomorrow).wake, getDay(data, tomorrow)[0]?.start ?? 1440)
-    start = at(day, Math.max(from, done ? scheduled.start : (last?.end ?? from)))
-    end = at(day, Math.min(to, next?.start ?? to))
+    start = atOccurrence(day, Math.max(from, done ? scheduled.start : (last?.end ?? from)), now)
+    end = atOccurrence(day, Math.min(to, next?.start ?? to), now)
     if (title === 'No phone') {
-      start = new Date(Math.max(+start, +at(day, window.start > m ? window.start - 1440 : window.start)))
-      end = new Date(Math.min(+end, +at(day, window.end <= m ? window.end + 1440 : window.end)))
+      start = new Date(
+        Math.max(+start, +atOccurrence(day, window.start > m ? window.start - 1440 : window.start, now)),
+      )
+      end = new Date(Math.min(+end, +quietEnd!))
     }
   }
   const left = Math.max(1, Math.ceil((+end - +now) / 60000))
@@ -469,6 +565,7 @@ export function current(data: Data, now: Date) {
     session,
     scheduled,
     activeWindows,
+    phoneEnd: !offline && quietEnd && +quietEnd !== +end && title !== 'No phone' ? quietEnd : undefined,
     offline: offline || !!window,
   }
 }

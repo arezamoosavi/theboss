@@ -6,6 +6,8 @@ import {
   beginRelease,
   beforeUpdateKey,
   key,
+  modernKey,
+  history,
   openPlan,
   previousKey,
   protectedKey,
@@ -31,6 +33,7 @@ test('the release reads the existing address, keeps every custom field and respe
   const old = JSON.parse(original)
   const opened = openPlan(storage)
   assert.equal(key, 'daymark-v1')
+  assert.equal(opened.migrate, false)
   assert.equal(storage.getItem(key), original)
   const next = writePlan(storage, opened, { ...opened.data, visible: { '2026-12-31': 5000 } })
   const { data } = openPlan(storage)
@@ -47,7 +50,8 @@ test('only an empty installation can receive a starter plan, even when two tabs 
     b = openPlan(store)
   const saved = writePlan(store, a, a.data)
   assert.throws(() => writePlan(store, b, b.data), StalePlan)
-  assert.equal(store.getItem(key), saved.raw)
+  assert.equal(store.getItem(key), saved.legacy)
+  assert.equal(openPlan(store).raw, saved.raw)
   const partial = memory()
   partial.setItem(previousKey, original)
   assert.throws(() => openPlan(partial))
@@ -126,5 +130,91 @@ test('a release freezes the last local plan once, independently of subsequent ed
   beginRelease(storage, updated, 'second')
   assert.equal(storage.getItem(beforeUpdateKey), updated.raw)
   assert.throws(() => writePlan(storage, updated, base.data, false, 'first'), StalePlan)
-  assert.equal(storage.getItem(key), updated.raw)
+  assert.equal(storage.getItem(key), updated.legacy)
+  assert.equal(openPlan(storage).raw, updated.raw)
+})
+
+test('a rollback sees a classic plan and a return upgrade keeps pins, newer metrics and older edits', () => {
+  const store = memory()
+  const data = initialData()
+  const block = data.routine[3][0]
+  block.pinned = true
+  data.sprints = { '2026-12-31': 2 }
+  data.outside = { '2026-12-31': 40 }
+  data.session = { kind: block.kind, start: 1, end: 2, source: block }
+  const saved = writePlan(store, openPlan(store), data)
+  const classic = JSON.parse(store.getItem(key)!)
+  assert.equal(classic.sprints, undefined)
+  assert.equal(classic.outside, undefined)
+  assert.equal(classic.session.source, undefined)
+  assert.deepEqual(Object.keys(classic.routine[3][0]).sort(), [
+    'end',
+    'id',
+    'kind',
+    'message',
+    'offline',
+    'start',
+    'title',
+  ])
+  assert.deepEqual(restore(store.getItem(modernKey)!), data)
+  classic.routine[3][0].title = 'Early walk'
+  const removed = classic.routine[3].pop()
+  classic.dates['2026-12-31'] = classic.routine[3]
+  store.setItem(key, JSON.stringify(classic))
+  assert.throws(() => writePlan(store, saved, data), StalePlan)
+  const newer = openPlan(store)
+  assert.deepEqual(newer.data.routine[3][0], { ...block, title: 'Early walk', edited: true })
+  assert.equal(newer.data.dates['2026-12-31'][0].pinned, true)
+  assert.ok(!newer.data.routine[3].some((b) => b.id === removed.id))
+  assert.deepEqual(newer.data.outside, data.outside)
+  assert.deepEqual(newer.data.sprints, data.sprints)
+  assert.deepEqual(newer.data.session, data.session)
+})
+test('a failed second write reverts the classic copy, and a future schema stays intact', () => {
+  const store = memory(original)
+  const base = writePlan(store, openPlan(store), initialData())
+  const limited = {
+    ...store,
+    setItem(k: string, v: string) {
+      if (k === modernKey) throw Error('Storage full')
+      store.setItem(k, v)
+    },
+  }
+  assert.throws(() => writePlan(limited, base, initialData()))
+  assert.equal(store.getItem(key), base.legacy)
+  assert.equal(store.getItem(modernKey), base.modern)
+  const future = JSON.stringify({ ...JSON.parse(base.modern!), schema: 3 })
+  store.setItem(modernKey, future)
+  assert.throws(() => openPlan(store))
+  assert.throws(() => writePlan(store, base, base.data), StalePlan)
+  assert.equal(store.getItem(modernKey), future)
+})
+test('version history is bounded and ignores ordinary use and timers', () => {
+  const store = memory(original)
+  let saved = openPlan(store)
+  for (let i = 0; i < 8; i++) {
+    const data = initialData()
+    data.routine[0][0].title = 'Walk ' + i
+    saved = writePlan(store, saved, data)
+  }
+  writePlan(store, saved, { ...saved.data, large: true })
+  assert.deepEqual(
+    history(store).map((s) => restore(s.raw).routine[0][0].title),
+    ['Walk 6', 'Walk 5', 'Walk 4', 'Walk 3', 'Walk 2'],
+  )
+})
+
+test('a pin-aware release migrates after taking a full snapshot, before any user edits', () => {
+  const data = initialData()
+  data.routine[0][0].pinned = true
+  const raw = JSON.stringify(data)
+  const store = memory(raw)
+  const saved = openPlan(store)
+  assert.equal(saved.migrate, true)
+  beginRelease(store, saved, 'migration')
+  writePlan(store, saved, saved.data, false, 'migration')
+  assert.equal(store.getItem(beforeUpdateKey), raw)
+  assert.equal(JSON.parse(store.getItem(key)!).routine[0][0].pinned, undefined)
+  assert.deepEqual(openPlan(store).data, data)
+  assert.equal(openPlan(store).migrate, false)
 })
