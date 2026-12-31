@@ -6,6 +6,26 @@
 2. Leave **Open as Web App** enabled if shown. Tap **Add**. Open Daymark from its icon and let the first page finish loading online. [Apple’s Home Screen instructions](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27) show the current menus.
 3. Make the plan there. Safari and a Home Screen app may keep separate data. If you already made a plan in Safari, use **Settings → Back up** there and **Restore** in the installed app. Choose **On My iPhone** to keep the file local. The JSON is readable by anyone who can open the file.
 
+## Schedule iPhone alerts
+
+The [Scriptable companion](../src/lockscreen/Daymark.js) schedules [local notifications](https://scriptable.app/docs/reference/notification/) on the iPhone. They can arrive while Daymark is closed or the phone has no internet. The Lock Screen widget is optional. Phone-free time is a reminder to put the phone away. It does not disable apps or change connectivity.
+
+1. In Daymark, tap **Bell → iPhone alerts**. Select **Tasks and phone-free windows**, **Phone-free windows only** or **Tasks only**. Check **Coming up**. Completed and past starts are skipped. Touching phone windows stay together and simultaneous starts share an alert.
+2. Open **Set up on iPhone**. Install [Scriptable](https://apps.apple.com/app/scriptable/id1405459188), tap **Copy widget code**, then create or update a script called **Daymark**. Enable **File URLs** in the script’s share sheet inputs if you plan to use Share.
+3. Tap **Share iPhone plan → Run Script → Daymark**. Alternatively, tap **Save iPhone file**, save to **On My iPhone**, run Daymark inside Scriptable and choose the file. The same file updates both the widget and the reminders. It contains readable activity titles and times. Only send it to the intended destination.
+4. Confirm **Use this plan**, allow notifications for Scriptable and check the number scheduled. Titles may be visible on a locked phone. Try one task a few minutes ahead with the screen locked. If there is no confirmation, check **Settings → Notifications → Scriptable** and Focus settings. Run Daymark in the Scriptable app and choose **Schedule next alerts** or import the file there.
+5. The file covers today and six more local dates. The script queues up to 60 starts, allowing room for other pending Scriptable notifications within that budget. If the file contains more, choose **Schedule next alerts** again before the displayed cutoff as space opens up.
+
+**Keep it in sync.** Resend after changes, entering or leaving Easy Mode, changing time zones and at least once a week. New imports replace Daymark’s pending reminders. Scriptable has no access to the planner’s live state. Turn **Device notifications** off and avoid importing duplicate calendar alarms if you only want Scriptable reminders.
+
+**Stop alerts.** Run Daymark in Scriptable and choose **Stop Daymark alerts** to keep the widget. Choosing **Off** in Daymark takes effect on the phone when you import the updated file. **Remove plan** clears the local copy and cancels pending Daymark alerts.
+
+## See the phone-free countdown
+
+**Bell → Phone-free countdown** controls the timer on Today and in the expanded banner. The activity clock still shows the task’s own duration. A sprint can finish before a phone-free rule ends.
+
+For the Lock Screen, enable **Lock Screen countdown** before sending your file. The rectangular widget uses a [timer](https://scriptable.app/docs/reference/widgetdate/#applytimerstyle) in place of its personal cue when the phone rule is active. Always check the written end time. If iOS delays refreshing the widget, a timer can continue past zero. The inline widget shows text only.
+
 ## Show the current activity on your Lock Screen
 
 Daymark stays in the installed web app. [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) runs a small [widget script](../src/lockscreen/Daymark.js) on your iPhone. The rectangular version shows the current title, **No phone** when active, the end time and an optional cue. Open **Bell → Lock Screen widget** to preview it. The actual Lock Screen uses the iPhone’s widget styling.
@@ -24,9 +44,9 @@ If Daymark is already installed in Scriptable, **replace the contents of the exi
 
 The copy contains the weekly routine, exceptions for today and the next six dates, and the current timer. Checkmarks affect which task appears. The file omits the checkmark history, app usage, outdoor logs, audio settings and backup data. Only share the file with the intended destination.
 
-**Send a new copy after changes** such as checking off a task, rescuing the day, changing a phone-free rule or starting or stopping a timer. The script uses the iPhone clock to follow the imported schedule. After the seven dates, it continues with the weekly routine. To see a monthly activity on the Lock Screen, send a copy during the seven-day window that includes it. You only need to copy the code again when the script itself changes.
+**Send a new copy after changes** such as checking off a task, switching Easy Mode on or off, changing a phone-free rule or starting or stopping a timer. The script uses the iPhone clock to follow the imported schedule. After the seven dates, it continues with the weekly routine. To see a monthly activity on the Lock Screen, send a copy during the seven-day window that includes it. You only need to copy the code again when the script itself changes.
 
-An orange dot on the bell tells you the plan changed since you created a widget file. The timestamp in **Lock Screen widget** records when Daymark made the file. Only Scriptable can confirm an import. **Forget export reminder** clears the dot and timestamp while leaving the imported copy in place.
+An orange dot on the bell means the plan has changed or the last export needs refreshing. The timestamp in **Lock Screen widget** records when Daymark made the file. Only Scriptable can confirm an import. **Forget export reminder** clears the dot and timestamp while leaving the imported copy in place.
 
 The widget asks to refresh at activity and phone-rule boundaries. [iOS chooses the actual refresh time](https://scriptable.app/docs/reference/listwidget/#refreshafterdate), so a short sprint may be missed. If the displayed end time has passed, check Today. To verify the last import, run Daymark in Scriptable and choose **Preview widget**.
 
@@ -50,8 +70,8 @@ Keep a separate backup file before changing domains, clearing storage or deletin
 
 ## Choose gym days, meals and activities
 
-1. Tap **Plan my week → Continue**. In week preferences, choose gym days, a start time and a length. Expand **Different times by day** to set a later start on Saturday.
-2. Select your days for **Lunch outside** and **Dinner outside**. The other days are for eating at home. Tap **Preview week** to check each day before saving.
+1. Tap **Plan my week**. Open a walk, gym visit, meal or focus session to choose days, duration and an optional exact start. Set a focus location, enter a work instruction or add a meal cue. **Different settings by day** lets you change individual weekdays.
+2. Tap **Continue**. Use **Add from activity library** and **Add phone-free time** as often as needed. In **Preview week**, check conflicts before applying. **Find another time** uses the offered alternatives. Turn off **Repeat this routine weekly** for a seven-day plan only.
 3. Under **Quick start** on Today, tap **Activity library**. Try **Cook a meal → Weekly** and choose the days, or choose **Once** for one date. **Monthly** follows the first date and uses the last day of a shorter month when needed. **Intermittent fasting** is a five-minute reminder you can edit.
 4. To skip a routine, open it in **Week**, tap **Delete** and check the dates. **Rest of this week** stops at Sunday and leaves next week alone. **This and all future days** removes matching repeats. Both preserve pins and checkmarks. To end a monthly series, open **Routines → Monthly routines**.
 
@@ -69,7 +89,9 @@ For a weekly walk, open **Routines**, choose its weekday, tap the walk and enabl
 
 The orange dot on the timeline shows where you are between waking and bedtime. Check **Next pin** for your closest upcoming appointment. Quick sessions and sprint audio stop for pins, including an appointment added after the timer started.
 
-When the day slips, tap **Rescue my day** under the banner. For example, Daymark can schedule a ten-minute walk followed by a short focus block. You can undo it after reopening the app. Do that before editing the day or checking off a rescheduled block. An existing calendar export stays fixed.
+Tap **Easy mode** under the banner to simplify the rest of today. Choose what stays and answer two questions about energy and priorities, or tap **Decide for me**. Check the preview and tap **Use this plan**. The original schedule returns when you exit or at midnight. Resend your iPhone plan if the changes should affect alerts and the widget.
+
+For a single choice, tap **Help me decide**. Try **Focus at home** and **Work at a café**, or add your own possibilities. Set **Time available** and tap **Continue**. The questions change with the shortlist. Choose **Try another** for a different recommendation. Starting the short timer leaves the schedule intact.
 
 ## Start a phone-free focus session
 
@@ -90,7 +112,7 @@ See the [sound settings and evidence](sound-research.md) for stereo tone options
 
 Set one evening phone-free window under **Routines**, for example 21:00 to 07:00. Pick the days it starts. Add an evening block with a message such as “Charge the phone outside the bedroom. Read one page.” Edit any conflicting block that already has its own no-phone cue. Independent cues are combined.
 
-Open the bell and turn on **Device notifications** if you want to try them. Allow the request and verify the test. iOS controls permission, sound, presentation and Focus settings. The app checks for changes when running and when it resumes. A prior notification can remain after a change while the app sleeps. Open Daymark for the authoritative current state. **Banner options → Hide banner and silence alerts** disables Daymark’s banner and running alerts. It cannot remove a Calendar import or Shortcuts automation.
+Open the bell and turn on **Device notifications** if you want to try them. Allow the request and verify the test. iOS controls permission, sound, presentation and Focus settings. The app checks for changes when running and when it resumes. A prior notification can remain after a change while the app sleeps. Open Daymark for the authoritative current state. **Banner options → Hide banner and silence alerts** disables Daymark’s banner and running alerts. Scriptable alerts, imported Calendar events and Shortcuts automations are managed separately.
 
 ## See reminders away from Daymark
 

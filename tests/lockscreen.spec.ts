@@ -82,3 +82,100 @@ test('the explicit share action can include cues, while the copied helper has no
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(page.locator('.widget-preview')).toContainText('Free time')
 })
+
+test('iPhone setup is opt-in and shares alert choices with the widget export', async ({
+  page,
+  browserName,
+}) => {
+  await click(page, 'Close dialog')
+  await click(page, 'Banner and reminders')
+  await click(page, 'iPhone alerts')
+  const menu = page.getByRole('combobox', { name: /iPhone alerts|Remind me about/ })
+  await expect(menu).toHaveValue('off')
+  await menu.selectOption('both')
+  await expect(page.locator('.alert-list')).toContainText('Coming up')
+  await page.getByRole('switch', { name: /Lock Screen countdown/ }).click()
+  if (browserName === 'chromium') {
+    const result = await new AxeBuilder({ page }).include('dialog').analyze()
+    expect(result.violations.map((v) => [v.id, v.nodes[0].failureSummary])).toEqual([])
+  }
+  const download = page.waitForEvent('download')
+  await click(page, 'Save iPhone file')
+  const plan = JSON.parse(readFileSync(await (await download).path(), 'utf8'))
+  expect(plan.countdown).toBe(true)
+  expect(plan.alerts.length).toBeGreaterThan(0)
+  expect(plan.alerts.every((alert: { at: number }) => alert.at > plan.created)).toBe(true)
+  expect(JSON.stringify(plan.alerts)).not.toMatch(/Open the draft|Quiet mornings|custom-focus/)
+  await page.reload()
+  await click(page, 'Banner and reminders')
+  await click(page, 'Lock Screen widget')
+  await expect(menu).toHaveValue('both')
+  await expect(page.locator('.widget-preview').getByRole('timer')).toHaveText('03:00')
+  await menu.selectOption('off')
+  await expect(page.getByText(/Plan changed. Send a fresh copy/)).toBeVisible()
+})
+
+test('phone-free timer tracks real time through resume, expand and opt-out', async ({ page }) => {
+  await click(page, 'Close dialog')
+  const clock = page.locator('.hero').getByRole('timer')
+  await expect(clock).toHaveText('03:00')
+  await click(page, 'Expand banner')
+  await page.clock.setFixedTime(new Date('2026-12-31T10:29:31Z'))
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(clock).toHaveText('00:29')
+  await click(page, 'Exit focus view')
+  await click(page, 'Banner and reminders')
+  await page.getByRole('switch', { name: /Phone-free countdown/ }).click()
+  await page.reload()
+  await expect(page.locator('.hero .badge')).toHaveText('No phone')
+  await expect(clock).toHaveCount(0)
+  await click(page, 'Banner and reminders')
+  await page.getByRole('switch', { name: /Phone-free countdown/ }).click()
+  await click(page, 'Close dialog')
+  await expect(clock).toHaveText('00:29')
+  await page.clock.setFixedTime(new Date('2026-12-31T10:30:00Z'))
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(clock).toHaveCount(0)
+})
+
+test('a running app announces a new window during offline focus once and avoids gap alerts', async ({
+  page,
+}) => {
+  const plan = JSON.parse(fixture)
+  plan.windows = [
+    { id: 'one', title: 'Private', enabled: true, start: 688, end: 689, days: [3] },
+    { id: 'two', title: 'Private', enabled: true, start: 689, end: 690, days: [3] },
+  ]
+  await page.goto('/mark.svg')
+  await page.evaluate((plan) => {
+    localStorage.clear()
+    localStorage.setItem('daymark-v1', JSON.stringify(plan))
+  }, plan)
+  await page.goto('/')
+  await page.evaluate(() => {
+    const calls: string[] = []
+    Object.defineProperty(window, 'testCalls', { value: calls })
+    Object.defineProperty(window, 'Notification', { value: { permission: 'granted' } })
+    Object.defineProperty(navigator.serviceWorker, 'getRegistration', {
+      value: async () => ({
+        active: true,
+        showNotification: async (title: string, params: { body: string }) =>
+          calls.push(title + ' ' + params.body),
+      }),
+    })
+  })
+  const notices = () => page.evaluate(() => (window as any).testCalls)
+  await click(page, 'Banner and reminders')
+  await page.getByRole('switch', { name: /Device notifications/ }).click()
+  await expect(page.getByText(/Test sent/)).toBeVisible()
+  await click(page, 'Close dialog')
+  for (const time of ['10:28:01', '10:29:04', '10:30:01']) {
+    await page.clock.setFixedTime(new Date('2026-12-31T' + time + 'Z'))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    if (time === '10:28:01') await expect.poll(notices).toHaveLength(2)
+  }
+  await expect(page.locator('.hero h2')).toHaveText('Free time')
+  expect(await notices()).toEqual(
+    Array(2).fill('Write chapter four · No phone Open the draft Phone-free until 11:30.'),
+  )
+})

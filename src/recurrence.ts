@@ -149,9 +149,10 @@ function rememberOmission(
   )
     omissions[key] = [...hidden, { slot, kind, title }]
   if (
-    day &&
-    (slot === undefined || b.edited) &&
-    data.routine[weekday(day)].some((r) => r.id === id && matches(r, b)) &&
+    (id.startsWith('planned-') ||
+      (day &&
+        (slot === undefined || b.edited) &&
+        data.routine[weekday(day)].some((r) => r.id === id && matches(r, b)))) &&
     !hidden.some((h) => 'id' in h && h.id === id && h.kind === kind && h.title === title)
   )
     omissions[key] = [...(omissions[key] ?? []), { id, kind, title }]
@@ -195,6 +196,7 @@ export function clearSchedules(data: Data, includeWindows: boolean): Data {
     omissions: undefined,
     rescue: undefined,
     windows: includeWindows ? [] : data.windows,
+    datedWindows: includeWindows ? undefined : data.datedWindows,
     session: data.session?.source ? null : data.session,
   }
 }

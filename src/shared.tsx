@@ -247,6 +247,7 @@ export function LiveTiming({
 type ListProps = {
   blocks: Block[]
   edit: (b: Block) => void
+  canEdit?: (b: Block) => boolean
   reorder?: (bs: Block[]) => void
   done?: string[]
   toggle?: (id: string) => void
@@ -256,6 +257,7 @@ type ListProps = {
 function Item({
   block,
   edit,
+  canEdit,
   done,
   toggle,
   reorder,
@@ -264,6 +266,7 @@ function Item({
 }: { block: Block } & Omit<ListProps, 'blocks'>) {
   const start = Math.max(block.start, resumeAt ?? 0)
   const checked = done?.includes(block.id)
+  const Row = canEdit?.(block) === false ? 'div' : 'button'
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: block.id,
     disabled: !reorder || !!block.pinned,
@@ -284,7 +287,11 @@ function Item({
           <GripVertical size={18} />
         </button>
       )}
-      <button className="block-main" onClick={() => edit(block)} title={'Edit ' + block.title}>
+      <Row
+        className="block-main"
+        onClick={Row === 'button' ? () => edit(block) : undefined}
+        title={Row === 'button' ? 'Edit ' + block.title : undefined}
+      >
         <span className="when">{clock(start)}</span>
         <ActivityIcon kind={block.kind} title={block.title} />
         <span className="block-copy">
@@ -299,7 +306,7 @@ function Item({
             {duration(block.end - start)}
           </span>
         </span>
-      </button>
+      </Row>
       {toggle && (
         <button
           onClick={() => toggle(block.id)}

@@ -1,6 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import {
-  ArrowRight,
   BookmarkPlus,
   Check,
   ChevronLeft,
@@ -12,14 +11,12 @@ import {
   Trash2,
 } from 'lucide-react'
 import {
-  applyPlan,
   at,
   clock,
   everyDay,
-  planEdits,
   getDay,
   habits,
-  isActive,
+  activePhoneWindows,
   longDate,
   makeBlock,
   minutes,
@@ -30,15 +27,13 @@ import {
   uid,
   weekday,
   weekdays,
+  windowsStarting,
   type Block,
   type Data,
   type Kind,
-  type Prefs,
   type WindowRule,
 } from './model'
 import {
-  SmartphoneOff,
-  ActivityIcon,
   Add,
   BlockList,
   DayPicker,
@@ -50,8 +45,8 @@ import {
 } from './shared'
 import { LibraryButton } from './library'
 import { IdeaEditor, type LibraryEdits } from './idea-editor'
+import { isMentorAction } from './mentor'
 import { nextMonthly, type TaskDay } from './recurrence'
-import { WeekPreferences, gymConflicts } from './preferences'
 type Close = { close: () => void }
 export function BlockEditor({
   scope,
@@ -279,257 +274,7 @@ export function WindowEditor({
   )
 }
 
-const questions = [
-  ['walk', 'Start with a walk?'],
-  ['focus', 'Schedule weekday focus sprints?'],
-  ['cafe', 'Work at a café in the afternoon?'],
-  ['quiet', 'Make time for reflection?'],
-] as const
-const fun = [
-  ['walk', 'Walk'],
-  ['read', 'Read'],
-  ['movie', 'Movie'],
-  ['reflect', 'Reflect'],
-  ['free', 'Open time'],
-] as const
-export function Planner({
-  data,
-  today,
-  apply,
-  close,
-}: { data: Data; today: string; apply: (d: Data, start: string) => void } & Close) {
-  const [p, set] = useState<Prefs>(data.prefs)
-  const [step, setStep] = useState(0)
-  const [start, setStart] = useState(today)
-  const [repeat, setRepeat] = useState(true)
-  const [preview, setPreview] = useState(0)
-  const days = everyDay.map((i) => shift(start, i))
-  const [keep, setKeep] = useState(true)
-  const draft = useMemo(
-    () => (step === 2 ? applyPlan(data, p, today, start, repeat, keep) : null),
-    [data, p, today, start, repeat, keep, step],
-  )
-  const changes = useMemo(() => {
-    if (!draft) return []
-    return everyDay.flatMap((offset) => {
-      const day = shift(start, offset)
-      const index = weekday(day)
-      const edits = [...planEdits(data, index), ...planEdits(data, index, day)]
-      return [
-        ...new Set(
-          edits
-            .filter((b) => !b.pinned && !data.done[day]?.includes(b.id))
-            .map(
-              (b) =>
-                weekdays[index] +
-                ' · ' +
-                clock(b.start) +
-                ' ' +
-                b.title +
-                ' · ' +
-                (getDay(draft, day).some(
-                  (x) =>
-                    x.id === b.id &&
-                    x.start === b.start &&
-                    x.end === b.end &&
-                    x.title === b.title &&
-                    x.message === b.message &&
-                    x.offline === b.offline,
-                )
-                  ? 'kept'
-                  : 'changes'),
-            ),
-        ),
-      ]
-    })
-  }, [draft, data, start])
-  function finish() {
-    if (draft) apply(draft, start)
-  }
-  return (
-    <Modal title="Plan my week" close={close}>
-      <div className="stack">
-        <div className="steps">
-          {[0, 1, 2].map((n) => (
-            <i key={n} className={n <= step ? 'on' : ''} />
-          ))}
-        </div>
-        {step === 0 ? (
-          <>
-            <h3>When does your day start and end?</h3>
-            <Times
-              a="Wake up"
-              b="Bedtime"
-              start={p.wake}
-              end={p.bed}
-              change={(wake, bed) => set({ ...p, wake, bed: bed || 1440 })}
-            />
-            {p.bed - p.wake < 300 && (
-              <p role="alert">
-                Allow at least five hours between waking and bedtime, with bedtime by midnight.
-              </p>
-            )}
-            {questions.slice(0, 3).map(([key, q]) => (
-              <Choice key={key} label={q} value={p[key]} set={(v) => set({ ...p, [key]: v })} />
-            ))}
-          </>
-        ) : step === 1 ? (
-          <>
-            <WeekPreferences p={p} set={set} />
-            {questions.slice(3).map(([key, q]) => (
-              <Choice key={key} label={q} value={p[key]} set={(v) => set({ ...p, [key]: v })} />
-            ))}
-            <h3>In my free time, I’d like to…</h3>
-            <div className="chips">
-              {fun.map(([k, label]) => (
-                <button
-                  key={k}
-                  aria-pressed={p.leisure.includes(k)}
-                  onClick={() =>
-                    set({
-                      ...p,
-                      leisure: p.leisure.includes(k)
-                        ? p.leisure.filter((x) => x !== k)
-                        : [...p.leisure, k],
-                    })
-                  }
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <p>Pick one or more. Your choices rotate through the week.</p>
-          </>
-        ) : (
-          <>
-            <div className="row">
-              <h3>Your next seven days</h3>
-              <select
-                aria-label="First day"
-                className="compact"
-                value={start}
-                onChange={(e) => setStart(e.target.value)}
-              >
-                <option value={today}>From today</option>
-                <option value={shift(today, 1)}>From tomorrow</option>
-              </select>
-            </div>
-            <DayPickerDays
-              day={days[preview]}
-              first={start}
-              select={(s) => setPreview(days.indexOf(s))}
-            />
-            <div
-              className="sample"
-              key={days[preview]}
-              tabIndex={0}
-              role="region"
-              aria-label="Day preview"
-            >
-              {draft &&
-                getDay(draft, days[preview]).map((b) => (
-                  <div key={b.start} className="flex">
-                    <span>{clock(b.start)}</span>
-                    <ActivityIcon kind={b.kind} title={b.title} />
-                    {b.title}
-                    {b.pinned && <Pin size={15} role="img" aria-label="Pinned" />}
-                    {data.done[days[preview]]?.includes(b.id) && (
-                      <Check size={15} role="img" aria-label="Completed" />
-                    )}
-                    {b.offline && <SmartphoneOff size={15} />}
-                  </div>
-                ))}
-            </div>
-            {draft &&
-              p.gym &&
-              p.week?.gym &&
-              p.week.gym.days.some((i) => {
-                const date = days.find((day) => weekday(day) === i)!
-                const gym = p.week!.gym!
-                return !getDay(draft, date).some(
-                  (b) =>
-                    b.kind === 'gym' &&
-                    b.start === (gym.times[i] ?? gym.time) &&
-                    b.end - b.start === gym.length,
-                )
-              }) && (
-                <p className="hint">
-                  A kept activity affects a gym session. Check the preview or adjust the time.
-                </p>
-              )}
-            <Toggle label="Repeat this routine weekly" checked={repeat} change={setRepeat} />
-            {(!!changes.length || !!Object.keys(data.omissions ?? {}).length) && (
-              <>
-                <Toggle label="Keep my edits" checked={keep} change={setKeep} />
-                {!!Object.keys(data.omissions ?? {}).length && (
-                  <p>Deleted defaults stay out of the plan while this is on.</p>
-                )}
-                {!!changes.length && (
-                  <details className="plan-edits">
-                    <summary>Review edited blocks ({changes.length})</summary>
-                    {changes.map((line) => (
-                      <p key={line}>{line}</p>
-                    ))}
-                  </details>
-                )}
-              </>
-            )}
-            <p className="hint">
-              {shortDate(start)} – {shortDate(days[6])}
-              {repeat ? ' and your weekly routine' : ' only'}. Pins, completed blocks and phone-free
-              windows stay. Date-specific pins and completions take priority.
-            </p>
-          </>
-        )}
-        <div className="row modal-actions">
-          {step !== 0 && (
-            <button
-              className="text-button"
-              onClick={(e) => {
-                setStep(step - 1)
-                e.currentTarget.closest('dialog')?.scrollTo(0, 0)
-              }}
-            >
-              <ChevronLeft size={18} />
-              Back
-            </button>
-          )}
-          <button
-            className="primary push"
-            disabled={
-              p.bed - p.wake < 300 || (step === 1 && (!p.leisure.length || gymConflicts(p).length > 0))
-            }
-            onClick={(e) => {
-              if (step === 2) finish()
-              else {
-                setStep(step + 1)
-                e.currentTarget.closest('dialog')?.scrollTo(0, 0)
-              }
-            }}
-          >
-            {['Continue', 'Preview week', 'Use this plan'][step]}
-            {step === 2 ? <Check size={18} /> : <ArrowRight size={18} />}
-          </button>
-        </div>
-      </div>
-    </Modal>
-  )
-}
-function Choice({ label, value, set }: { label: string; value: boolean; set: (b: boolean) => void }) {
-  return (
-    <div className="row choice" role="group" aria-label={label}>
-      {label}
-      <div className="seg">
-        {[true, false].map((v) => (
-          <button key={String(v)} aria-pressed={value === v} onClick={() => set(v)}>
-            {v ? 'Yes' : 'No'}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-function DayPickerDays({
+export function DayPickerDays({
   day,
   first,
   select,
@@ -630,13 +375,24 @@ export function Week({
             </button>
           </div>
           <DayPickerDays first={first} day={day} select={select} today={today} />
+          {!!data.datedWindows?.[day] && (
+            <details className="compact-help">
+              <summary>Phone-free windows for this date</summary>
+              {windowsStarting(data, day).map((w) => (
+                <p key={w.id}>
+                  {clock(w.start)}–{clock(w.end)} · {w.title}
+                </p>
+              ))}
+              {!windowsStarting(data, day).length && <p>No windows start on this date.</p>}
+            </details>
+          )}
           {day === today && easy && (
             <div className="easy-strip">
               <span className="flex">
                 <Leaf size={17} /> Easy mode
               </span>
               <button className="text-button" onClick={() => showFull(!full)}>
-                {full ? 'Show essentials' : 'Edit full day'}
+                {full ? 'Show easy plan' : 'Edit full day'}
               </button>
             </div>
           )}
@@ -678,6 +434,7 @@ export function Week({
           </div>
           <BlockList
             blocks={getDay(light ?? data, day)}
+            canEdit={(block) => !isMentorAction(block)}
             currentId={day === today ? currentId : undefined}
             edit={(block) => edit({ date: day, block })}
             reorder={light ? undefined : (bs) => save({ date: day }, bs)}
@@ -709,6 +466,7 @@ export function Routines({
   now: Date
 } & PlanActions) {
   const [day, setDay] = useState(weekday(today))
+  const activeWindows = activePhoneWindows(data, today, minutes(now))
   return (
     <>
       <div className="page-title row">
@@ -726,7 +484,10 @@ export function Routines({
             <div className="rule row" key={w.id}>
               <button className="rule-details" onClick={() => rule(w)}>
                 <span>
-                  {w.title} {isActive(w, today, minutes(now)) && <small className="now-tag">Now</small>}
+                  {w.title}{' '}
+                  {activeWindows.some(
+                    (active) => active.id === w.id && active.start === w.start && active.end === w.end,
+                  ) && <small className="now-tag">Now</small>}
                 </span>
                 <small>
                   {clock(w.start)} – {clock(w.end)} ·{' '}

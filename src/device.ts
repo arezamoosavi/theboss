@@ -1,15 +1,15 @@
+import { reminderEvents } from './reminders'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   at,
-  bedtime,
+  atOccurrence,
+  clock,
+  minutes,
   current,
   dateKey,
-  everyDay,
-  getDay,
-  isActive,
+  habits,
   reconcileTimer,
   shift,
-  weekday,
   type Data,
 } from './model'
 import {
@@ -19,6 +19,7 @@ import {
   modernKey,
   patternKey,
   libraryKey,
+  plannerKey,
   unchanged,
   sameSchedule,
   StalePlan,
@@ -113,6 +114,7 @@ export function useDevice(initial: Saved) {
         event.key !== modernKey &&
         event.key !== patternKey &&
         event.key !== libraryKey &&
+        event.key !== plannerKey &&
         event.key !== null
       )
         return
@@ -194,12 +196,20 @@ export function useDevice(initial: Saved) {
 export function useClock() {
   const [, setNow] = useState(Date.now)
   useEffect(() => {
-    const tick = () => setNow(Date.now())
-    const id = setInterval(tick, 5000)
+    let id: number
+    const tick = () => {
+      const time = Date.now()
+      setNow(time)
+      // Land on the minute when blocks and windows change. Only countdowns
+      // need to repaint each second.
+      window.clearTimeout(id)
+      id = window.setTimeout(tick, 5000 - (time % 5000))
+    }
+    tick()
     document.addEventListener('visibilitychange', tick)
     window.addEventListener('pageshow', tick)
     return () => {
-      clearInterval(id)
+      window.clearTimeout(id)
       document.removeEventListener('visibilitychange', tick)
       window.removeEventListener('pageshow', tick)
     }
@@ -245,51 +255,8 @@ export function calendar(data: Data, now: Date, all = false) {
     'PRODID:-//Daymark//Planner//EN',
     'CALSCALE:GREGORIAN',
   ]
-  const events = new Map<number, { title: string; body: string; end: number; offline: boolean }>()
-  function event(start: Date, end: Date, title: string, body: string, offline: boolean) {
-    if (+start <= +now || +end <= +start) return
-    const old = events.get(+start)
-    if (old) {
-      old.offline ||= offline
-      return
-    }
-    events.set(+start, { title, body, end: +end, offline })
-  }
-  for (const i of everyDay) {
-    const day = shift(dateKey(now), i)
-    for (const b of getDay(data, day)) {
-      if (data.done[day]?.includes(b.id) || (!all && !['focus', 'walk', 'bed'].includes(b.kind)))
-        continue
-      event(
-        at(day, b.start),
-        at(day, b.end),
-        b.title,
-        b.message,
-        b.offline || data.windows.some((w) => isActive(w, day, b.start)),
-      )
-    }
-    const bed = bedtime(data, day)
-    if (bed)
-      event(
-        bed,
-        new Date(+bed + 300000),
-        'Time for bed',
-        'Put your phone down. Read a page and turn out the light.',
-        true,
-      )
-    for (const w of data.windows) {
-      if (!w.enabled || !w.days.includes(weekday(day))) continue
-      event(
-        at(day, w.start),
-        at(day, w.end + (w.start > w.end ? 1440 : 0)),
-        w.title,
-        'Put your phone down.',
-        true,
-      )
-    }
-  }
-  for (const [ms, e] of [...events].sort(([a], [b]) => a - b)) {
-    const label = escape(e.title + (e.offline ? ' · No phone' : ''))
+  for (const [ms, e] of reminderEvents(data, now, all ? 'all' : 'calendar')) {
+    const label = escape(e.title + (e.phoneEnd ? ' · No phone' : ''))
     result.push(
       'BEGIN:VEVENT',
       'UID:' + ms + '@daymark.local',
@@ -320,12 +287,20 @@ export async function showNotice(status: ReturnType<typeof current>) {
     throw new Error('Unavailable')
   const registration = await navigator.serviceWorker.getRegistration()
   if (!registration?.active) throw new Error('Install needed')
-  await registration.showNotification(status.title + (status.offline ? ' · No phone' : ''), {
-    body: status.message,
-    tag: 'daymark-now',
-    icon: '/icon-192.png',
-    requireInteraction: true,
-  })
+  await registration.showNotification(
+    status.title + (status.offline && status.title !== 'No phone' ? ' · No phone' : ''),
+    {
+      body: [
+        status.message,
+        status.offline && 'Phone-free until ' + clock(minutes(status.phoneEnd ?? status.end)) + '.',
+      ]
+        .filter(Boolean)
+        .join(' '),
+      tag: 'daymark-now',
+      icon: '/icon-192.png',
+      requireInteraction: true,
+    },
+  )
 }
 export async function closeNotice() {
   const registration = await navigator.serviceWorker?.getRegistration()
@@ -337,16 +312,27 @@ export function useReminders(
   status: ReturnType<typeof current>,
   warn: (text: string) => void,
 ) {
-  const identity = JSON.stringify([+status.start, status.title, status.message, status.offline])
-  const last = useRef(identity)
+  const last = useRef({ time: Date.now(), inWindow: !!status.activeWindows.length })
   useEffect(() => {
-    if (last.current === identity) return
-    last.current = identity
-    if (data.notices && data.banner)
-      showNotice(status).catch(() =>
-        warn('Notification unavailable. Check your iPhone settings or export reminders.'),
-      )
-  }, [identity, data.notices, data.banner, status, warn])
+    const before = last.current
+    const now = new Date()
+    const inWindow = !!status.activeWindows.length
+    last.current = { time: +now, inWindow }
+    if (!data.notices || !data.banner) return
+    // Only alert for an actual start. Edits, a checkmark, or opening the app
+    // after a long absence should never generate a backlog of reminders.
+    const due = (time: number) => time > before.time && time <= +now && +now - time < 60000
+    const starting =
+      (status.activeBlock || status.session || status.title === habits.bed[0]) && due(+status.start)
+    const windowStarting =
+      inWindow &&
+      !before.inWindow &&
+      status.activeWindows.some((w) => due(+atOccurrence(dateKey(now), w.start, now)))
+    if (!starting && !windowStarting) return
+    showNotice(status).catch(() =>
+      warn('Notification unavailable. Check your iPhone settings or export reminders.'),
+    )
+  }, [data.notices, data.banner, status, warn])
 }
 
 export function useOffline() {

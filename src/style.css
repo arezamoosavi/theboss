@@ -731,7 +731,8 @@ button[aria-pressed='true'] {
   width: 17px;
 }
 .sample .flex > span:first-child {
-  width: 50px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
   font-weight: 480;
   color: var(--muted);
 }
@@ -1773,4 +1774,23 @@ select.compact {
   .outdoors {
     padding: 16px;
   }
+}
+
+.screen-time-pair {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.screen-time-pair legend {
+  margin-bottom: 6px;
+  font-weight: 650;
+}
+.usage-app-trend {
+  display: grid;
+  gap: 4px;
+  padding: 8px 0;
+}
+.gap-action {
+  margin-top: 8px;
 }

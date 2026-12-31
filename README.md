@@ -4,13 +4,15 @@ A private, iPhone-first daily planner. Open it to see one action, a time range a
 
 **Today** shows the live instruction, time left and next commitment. The bar under **Up next** runs from waking to bedtime. The orange dot marks the current time. **Done** checks off the activity in front of you. Focus blocks have a one-tap sprint instead.
 
-[Research and design decisions](docs/research.md) · [Sound research and credits](docs/sound-research.md) · [iPhone setup and reminders](docs/iphone.md) · [Review and improvement plan](docs/review-current.md)
+[Research and design decisions](docs/research.md) · [Sound research and credits](docs/sound-research.md) · [iPhone setup and reminders](docs/iphone.md) · [Review and improvement plan](docs/review-planning.md)
 
-## iPhone Lock Screen
+## iPhone alerts and countdown
 
-Open **Bell → Lock Screen widget** to preview your current state and set up the [Scriptable companion](docs/iphone.md#show-the-current-activity-on-your-lock-screen). Daymark stays on Vercel. The widget uses a local copy of the week and running timer. An orange dot on the bell means the plan has changed since you created the widget file. Send a new copy and confirm the import in Scriptable. iOS controls refresh timing.
+Open **Bell → iPhone alerts**. Choose tasks, phone-free windows or both. Follow **Set up on iPhone** to install or update the [Scriptable companion](docs/iphone.md#schedule-iphone-alerts), then import the file and allow notifications. The app ships with alerts off. The companion schedules local notifications for today and the next six dates, up to 60 at once. Resend after edits or a time zone change. Refresh at least weekly.
 
-**Already using the widget?** Replace the code in your existing Daymark script once, then resend the plan. The updated widget shows a separate deadline when a phone-free window ends at a different time from the activity. During playback, **Live activity in audio controls** can show your current task automatically in supported media controls. It starts off and stays specific to this installation.
+**Today** shows a countdown beside **No phone**. Toggle it under **Bell → Phone-free countdown**. To see it while locked, enable **Lock Screen countdown** in the [widget setup](docs/iphone.md#show-the-current-activity-on-your-lock-screen) and resend the plan. The widget uses the same file as alerts. If you have an older Daymark script, replace its code once. iOS controls widget refresh timing.
+
+The orange dot on the bell reminds you to refresh a changed or expired file. Creating a file is separate from importing it. During playback, **Live activity in audio controls** can also show the current task on supported displays. This preference starts off and stays on this device.
 
 [Read the companion code](src/lockscreen/Daymark.js)
 
@@ -65,7 +67,7 @@ The release check uses isolated profiles, a fixed legacy plan and a simulated pr
 
 ## Make the first plan
 
-1. **Today** has an editable starter day. Use **Plan my week** to choose wake and bed times, answer four yes/no questions, choose gym and meal days and pick one or more leisure activities. Preview each day. Choose whether to start today or tomorrow and repeat weekly.
+1. **Today** has an editable starter day. Use **Plan my week** to choose waking hours, set recurring activities, add activities from the library and schedule phone-free windows. Preview each day, then choose whether to repeat the routine or use it for seven days.
 2. **Week** changes a single date. Drag the handles or open a block and use the move arrows. A block keeps its duration when moved. Saving an overlapping block replaces only the time it covers. **Use routine** removes the date-specific plan, including its pins, after confirmation.
 3. **Routines** changes the recurring schedule for a weekday. Add phone-free windows on any combination of weekdays. A window that crosses midnight belongs to the day it starts. The block’s own no-phone option also works independently.
 4. **Quick start** temporarily takes priority over flexible activities. An upcoming pin shortens the timer, including across midnight. A new pin during a sprint also shortens its sound. Removing the pin afterwards leaves the shorter deadline in place.
@@ -77,7 +79,9 @@ The initial plan assumes 07:00–23:00, daytime work on weekdays and a Monday-fi
 
 ## Customize the week
 
-On the second screen of **Plan my week**, select gym days and meal locations. Set one start time and duration for gym sessions, then use **Different times by day** for exceptions. Select days for **Lunch outside** and **Dinner outside** separately. Leave a day unselected to eat at home. Review the preview for conflicts with saved commitments.
+In **Plan my week**, open an activity to choose days, duration and an optional exact start. Use **Different settings by day** for exceptions. Choose Home or Café for focus sessions and give each session a task. Choose where to eat and add a cue for lunch. Daymark suggests start times around commitments and leaves the rest of the day open.
+
+On the next screen, choose **Add from activity library** or **Add phone-free time** as often as you need. The preview shows the activities and windows before anything is saved. It lists activities that cannot fit at full length and suggests another start when possible. Go back to change the timing or choose **Skip these occurrences**. Windows follow the same weekly or seven-day scope as the plan when you edit them in the planner.
 
 Open the **Activity library** from **Today → Quick start**, **Week**, **Routines** or **Add block**. Pick an activity, check which flexible time it will replace, then edit its time, title, banner message and phone rule.
 
@@ -101,29 +105,33 @@ Your saved activities appear above the suggestions. Tap one to schedule it once,
 
 Saved activities are local to the device and included in **Settings → Back up**. To transfer just those activities, import the file and choose **Activity library only**. This replaces the destination’s saved activities and preserves its schedule.
 
+## Make one decision
+
+On **Today**, tap **Help me decide**. Type options or pick from the agenda, personal library and suggestions. Choose a time limit if you have one. Tap **Continue** to answer up to two questions or **Pick for me** to go straight to one recommendation. **Try another** keeps the shortlist.
+
+The wizard uses local rules. It recognizes common English descriptions and asks about urgency and ease when it cannot identify the choices. **Start** begins a short timer of up to 25 minutes. **Done** records the chosen activity in Insights. **End session** returns to the original agenda without a checkmark. During a pinned commitment, running timer or sleep hours you can still decide for later.
+
 ## Take an easy day
 
-Tap **Easy mode** under the Today banner. Daymark keeps pinned commitments and picks up to one remaining walk (15 minutes), one work block (25 minutes) and one scheduled gym visit. A shorter activity stays short. Work includes a focus sprint or café visit. The first available block with at least five minutes left wins. A checkmark or upcoming pin in that category already counts. An empty plan stays empty.
+Tap **Easy mode** under the Today banner. Choose which commitments to keep, then pick your energy level and what would make today feel worthwhile. **Decide for me** skips the last two questions. Daymark suggests up to three short actions, even when your original day is empty. Preview the result, make it easier, or leave the gaps open.
 
-For a quieter day, tap **Leave today open** or **Keep pins only**. **Show essentials** brings back the short list. Running timers, phone-free windows and bedtime still apply. In **Week**, tap **Edit full day** to see everything you scheduled. Edits and checkmarks apply to the original tasks.
+**Use this plan** shows the lighter day. Pins, a running timer, phone-free windows and bedtime still apply. New calendar and widget exports use the lighter schedule. Resend the widget plan to update an existing Lock Screen copy.
 
-**Exit easy mode** restores the full view immediately. Easy mode stays on this device through reloads and ends at local midnight. It leaves your routine, backup and undo history intact. New calendar and widget exports use the lighter schedule. Resend the widget plan to update an existing Lock Screen copy.
+**Exit easy mode** restores the original view. Your completed activities and finished timers still count. Easy Mode stays on this device through reloads and ends at local midnight. In **Week**, use **Edit full day** to see your original schedule.
 
-## Protect commitments and restart a day
+## Protect commitments
 
 Open a block and turn on **Pin this time**. Use **Routines** for a weekly commitment or **Week** for one date. Pinning protects its time, title, banner message and phone rule. Dragging stops at pins. Unpin a conflicting block before scheduling over it. You can still edit a pin directly.
 
 The week preview shows pins and checkmarks. Completed blocks remain on their original date. A date-specific pin or completion takes priority over a conflicting recurring pin on that date. The repeating pin still applies in other weeks. Use **Settings → Previous plan** before the next schedule edit to recover a whole plan.
 
-Tap **Rescue my day** on Today for a short walk followed by one task when work is available. After 20:00 the first step is a quiet pause. Only the unfinished, flexible stretch before the next protected block changes. Pins, completed blocks, meals, gym, custom appointments, wind-down and sleep stay fixed. A timer or a protected block already in progress takes priority. A customized work block keeps its type, message and phone rule when moved. If fewer than five minutes are available, take a breath and leave the plan alone.
-
-**Undo rescue** restores today even after a reload. It is available on that date until you edit or replan it, or check off a block that undo would change. A rescue does not change the weekly routine.
+If you still have an earlier rescue on the current date, **Undo rescue** remains available while that rescue can be reversed.
 
 ## Read the last seven days
 
 **Insights** shows walks, days with a walk, reading, focus and phone-free blocks from your checkmarks. A phone-free block means a rule covered the whole activity when you checked it off. Daymark cannot verify actual phone use. Changing phone rules or activity types afterwards leaves the count alone. Existing checkmarks use the last known schedule when they first migrate. Timers that reach the end count separately. Ending a sprint early does not count it.
 
-Use **Log time** to enter outdoor minutes, screen time or both. Blank days stay unknown. Screen time compares the two most recent logged days. App entries together must fit within that day’s total. Daymark does not collect location or read app usage.
+Use **Log time** to enter outdoor minutes, screen time or both. Blank days stay unknown. Screen time compares the two most recent logged days. App entries together must fit within that day’s total. Recent app names are available when you log another day. App trends compare the days you recorded for each app, including entries of zero minutes. Daymark does not collect location or read app usage.
 
 ## Start a sound session
 
@@ -143,9 +151,9 @@ The production app saves the planner first, then downloads about 30 MiB of recor
 
 ## Privacy and alerts
 
-Daymark saves the core plan in `daymark-v2` and optional week preferences, monthly routines and skipped activities in `daymark-routines`. Personal activities live in `daymark-library`. A JSON backup includes all three records. A compatible `daymark-v1` copy lets older builds open the plan. Returning from an older build keeps edits and deletions, matching newer fields such as pins to surviving activity IDs. Older clients cannot enforce rules they predate. Device-only permission to show a title in audio controls stays out of backup files. The service worker caches static files, including the illustrations and DM Sans. The app sends no schedule or screen-time fields to a backend. As with other hosted pages, requests for static files reach the host. A browser can clear its site data. Use a private backup location.
+Daymark saves the core plan in `daymark-v2` and optional week preferences, monthly routines and skipped activities in `daymark-routines`. Personal activities live in `daymark-library`. New weekly preferences and one-week phone-free windows live in `daymark-planner`. A JSON backup includes the full plan. A compatible `daymark-v1` copy lets older builds open the plan. Returning from an older build keeps edits and deletions, matching newer fields such as pins to surviving activity IDs. Older clients cannot enforce rules they predate. Device-only permission to show a title in audio controls stays out of backup files. The service worker caches static files, including the illustrations and DM Sans. The app sends no schedule or screen-time fields to a backend. As with other hosted pages, requests for static files reach the host. A browser can clear its site data. Use a private backup location.
 
-The banner stays inside the app. A PWA cannot pin it over other apps, block apps, detect every unlock, or query iPhone Screen Time. Notification delivery while suspended is unreliable. Calendar export creates a separate copy that can sync according to the calendar account. [The iPhone guide](docs/iphone.md) explains the choices.
+The banner stays inside the app. A PWA cannot pin it over other apps, block apps, detect every unlock, or query iPhone Screen Time. The web app’s running notifications can pause when iOS suspends it. Scriptable can schedule local alerts independently. Its settings and the countdown preference stay outside plan backups. Calendar export creates a separate copy that can sync according to the calendar account. [The iPhone guide](docs/iphone.md) explains the choices.
 
 ## Verification
 
@@ -160,9 +168,11 @@ Tests cover schedules, overnight windows, daylight-saving boundaries, quick sess
 
 ## Code map
 
+- [Week planning](src/week-plan.ts), [Easy Mode suggestions](src/mentor.ts) and [decision questions](src/decide-options.ts)
+
 - [Scheduling and data validation](src/model.ts), [rescue](src/rescue.ts) and [weekly summary](src/insights.ts)
 - [Weekly preferences](src/preferences.tsx), [activity library](src/library.tsx), [personal activity editor](src/idea-editor.tsx), [activity ideas](src/ideas.ts) and [recurrence and deletion](src/recurrence.ts)
-- [Plan compatibility and recovery](src/storage.ts) and [device state, timing, calendar and notifications](src/device.ts)
+- [Plan compatibility and recovery](src/storage.ts) and [device state and timer updates](src/device.ts) and [shared reminder schedule](src/reminders.ts)
 - [Today](src/today.tsx), [navigation](src/main.tsx), [dialogs](src/dialogs.tsx), [commands](src/commands.ts), [planning](src/planning.tsx), [settings and insights](src/options.tsx)
 - [Lock Screen setup](src/lockscreen/WidgetSetup.tsx), [schedule export](src/lockscreen/schedule.ts) and [Scriptable widget](src/lockscreen/Daymark.js)
 - [Sound presets](src/sound/catalog.ts), [mixer](src/sound/player.tsx), [spatial motion](src/sound/spatial.ts) and [Web Audio engine](src/sound/engine.ts)

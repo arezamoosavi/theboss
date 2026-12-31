@@ -90,32 +90,23 @@ test('a pinned walk and a checked meal survive a new week, even when other edits
   await expect(page.getByRole('button', { name: 'Undo completion of Breakfast' })).toBeVisible()
 })
 
-test('a one-tap rescue starts outside, moves the next task and can be undone after reloading', async ({
-  page,
-}) => {
+test('legacy rescue keeps its undo and no longer offers a new rescue', async ({ page }) => {
   await clock(page, '14:30:00')
   await page.goto('/')
-  await expect(page.locator('.hero.summit h2')).toHaveText('Afternoon walk')
   await page.waitForFunction(() => localStorage.getItem('daymark-v1') !== null)
-  const original = await saved(page)
-  await click(page, 'Rescue my day')
-  await expect(page.locator('.hero')).toContainText('Walk for 10 minutes')
-  await expect(page.locator('.block-main').first()).toContainText('14:40')
-  await expect(page.locator('.block-main').first()).toContainText('One focused task')
-  await expect(page.locator('.block-main').first()).toContainText('25 min')
+  const before = await saved(page)
+  await page.evaluate(
+    ({ before, day }) => {
+      const raw = JSON.parse(localStorage.getItem('daymark-v2')!)
+      raw.plan.rescue = { day, original: before.routine[3], fromRoutine: false }
+      localStorage.setItem('daymark-v2', JSON.stringify(raw))
+    },
+    { before, day },
+  )
   await page.reload()
-  await expect(page.locator('.hero h2')).toHaveText('Step outside')
   await click(page, 'Undo rescue')
-  await expect(page.locator('.hero h2')).toHaveText('Afternoon walk')
   await expect.poll(async () => (await saved(page)).rescue).toBeUndefined()
-  const restored = await saved(page)
-  expect(restored.dates).toEqual(original.dates)
-  expect(restored.routine).toEqual(original.routine)
-  await clock(page, '22:05:00')
-  await page.reload()
-  await click(page, 'Rescue my day')
-  await expect(page.locator('.reset-strip')).toContainText('protected')
-  expect((await saved(page)).dates).toEqual(original.dates)
+  await expect(page.getByRole('button', { name: 'Rescue my day' })).toHaveCount(0)
 })
 
 test('outdoor time can stand alone and overlapping app usage is caught before saving', async ({
@@ -134,15 +125,15 @@ test('outdoor time can stand alone and overlapping app usage is caught before sa
   await expect.poll(async () => (await saved(page)).outside?.[day]).toBe(42)
   expect((await saved(page)).usage[day]).toBeUndefined()
   await click(page, 'Log time')
-  await page.getByLabel('Total screen time in minutes').fill('60')
+  await page.getByLabel('Hours', { exact: true }).fill('1')
   for (const name of ['Maps', 'Books']) {
     await click(page, 'Add an app')
     await page.getByLabel('App name').last().fill(name)
-    await page.getByLabel('Minutes', { exact: true }).last().fill('50')
+    await page.getByLabel('App minutes', { exact: true }).last().fill('50')
   }
   await expect(page.getByRole('alert')).toContainText('overlapping')
   await expect(page.getByRole('button', { name: 'Save entry' })).toBeDisabled()
-  await page.getByLabel('Minutes', { exact: true }).last().fill('10')
+  await page.getByLabel('App minutes', { exact: true }).last().fill('10')
   await click(page, 'Save entry')
   await expect(page.getByText(/Books · 10 min/)).toBeVisible()
   await page.reload()

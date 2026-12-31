@@ -1,6 +1,7 @@
 import {
   current,
   getDay,
+  isDecision,
   reconcileTimer,
   startTimer,
   updateRoutine,
@@ -62,17 +63,25 @@ export function changeWindow(data: Data, w?: WindowRule, old?: WindowRule) {
 }
 
 export function beginTimer(data: Data, kind: Kind, n: number, now: Date, source?: Block) {
-  if (source && current(data, now).activeBlock?.id !== source.id) return null
+  if (source) {
+    const live = current(data, now)
+    if (live.session || (live.activeBlock?.id !== source.id && !isDecision(source))) return null
+  }
   return reconcileTimer({ ...data, session: startTimer(kind, n, now, source) }, now).session
 }
 
 export function restoreSchedule(data: Data, backup: Data, today: string, scope: string): Data {
   if (scope === 'library') return { ...data, library: backup.library ?? [] }
   if (scope === 'today') {
+    const datedWindows = { ...data.datedWindows }
+    const restoredWindows = backup.datedWindows?.[today]
+    if (restoredWindows) datedWindows[today] = restoredWindows
+    else delete datedWindows[today]
     return {
       ...data,
       rescue: undefined,
       dates: { ...data.dates, [today]: getDay(backup, today) },
+      datedWindows: Object.keys(datedWindows).length ? datedWindows : undefined,
       monthly: data.monthly?.map((r) => ({ ...r, except: [...new Set([...(r.except ?? []), today])] })),
       omissions: { ...data.omissions, [today]: backup.omissions?.[today] ?? [] },
       hours: {
@@ -101,6 +110,18 @@ export function restoreSchedule(data: Data, backup: Data, today: string, scope: 
     dates[d] = getDay(data, d)
     hours[d] = data.hours[d] ?? { wake: data.prefs.wake, bed: data.prefs.bed }
   }
-  const { routine, prefs, windows, monthly, omissions } = backup
-  return { ...data, dates, hours, routine, prefs, windows, monthly, omissions, rescue: undefined }
+  const { routine, prefs, windows, datedWindows, weeklySetup, monthly, omissions } = backup
+  return {
+    ...data,
+    dates,
+    hours,
+    routine,
+    prefs,
+    windows,
+    datedWindows,
+    weeklySetup,
+    monthly,
+    omissions,
+    rescue: undefined,
+  }
 }

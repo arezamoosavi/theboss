@@ -21,6 +21,17 @@ export default defineConfig({
     },
   ],
   server: { ...local, port: 45819 },
+  // Keep the framework cacheable across planner updates. Both chunks are
+  // eagerly loaded and included in the offline inventory.
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: 'framework', test: /node_modules\/(react|react-dom|scheduler|zod)\// }],
+        },
+      },
+    },
+  },
   preview: {
     ...local,
     port: 49387,

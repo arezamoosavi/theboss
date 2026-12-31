@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  BellRing,
   BookOpen,
   Crosshair,
   Timer,
@@ -21,6 +22,7 @@ import {
   modernKey,
   patternKey,
   libraryKey,
+  plannerKey,
   key,
   previousKey,
   protectedKey,
@@ -28,10 +30,10 @@ import {
   restore,
   withPlanLock,
 } from './storage'
-import { useWidgetExport } from './lockscreen/preferences'
+import { useCountdown, useWidgetExport } from './lockscreen/preferences'
 import { encode } from './compat'
 import { restoreSchedule } from './commands'
-import { weekSummary } from './insights'
+import { appHistory, appNameKey, weekSummary } from './insights'
 import { Modal, Toggle, SmartphoneOff } from './shared'
 type SettingsProps = { data: Data; update: (d: Partial<Data>) => void; close: () => void }
 export function Settings({
@@ -333,6 +335,7 @@ export function Recovery() {
   const [modern] = useState(() => readCopy(modernKey))
   const [patterns] = useState(() => readCopy(patternKey))
   const [library] = useState(() => readCopy(libraryKey))
+  const [planner] = useState(() => readCopy(plannerKey))
   const reload = () => window.location.reload()
   return (
     <main className="container">
@@ -354,16 +357,22 @@ export function Recovery() {
         </button>
         <Backups
           raw={
-            modern === null && patterns === null && library === null
+            modern === null && patterns === null && library === null && planner === null
               ? original
-              : JSON.stringify({ legacy: original, modern, patterns, library })
+              : JSON.stringify({
+                  legacy: original,
+                  modern,
+                  patterns,
+                  library,
+                  ...(planner !== null && { planner }),
+                })
           }
           mirrors={{ legacy: original, modern }}
           close={reload}
           replace={async (backup) => {
             try {
               await withPlanLock(() =>
-                recoverPlan(localStorage, original, backup, modern, patterns, library),
+                recoverPlan(localStorage, original, backup, modern, patterns, library, planner),
               )
               return true
             } catch {
@@ -376,8 +385,14 @@ export function Recovery() {
   )
 }
 
-export function Reminders({ data, update, close, widget }: SettingsProps & { widget: () => void }) {
+export function Reminders({
+  data,
+  update,
+  close,
+  widget,
+}: SettingsProps & { widget: (alerts?: boolean) => void }) {
   const last = useWidgetExport()
+  const countdown = useCountdown()
   const [msg, message] = useState('')
   const [all, setAll] = useState(false)
   const [pending, setPending] = useState(false)
@@ -412,7 +427,19 @@ export function Reminders({ data, update, close, widget }: SettingsProps & { wid
   return (
     <Modal title="Banner & reminders" close={close}>
       <div className="stack">
-        <button className="widget-link" onClick={widget} aria-label="Lock Screen widget">
+        <button className="widget-link" onClick={() => widget(true)} aria-label="iPhone alerts">
+          <BellRing size={19} />
+          <span>
+            iPhone alerts
+            <small>
+              {last?.changed || last?.expired
+                ? 'Refresh your plan in Scriptable'
+                : 'Get reminders even when Daymark is closed'}
+            </small>
+          </span>
+          <ChevronRight size={17} />
+        </button>
+        <button className="widget-link" onClick={() => widget()} aria-label="Lock Screen widget">
           <LockKeyhole size={19} />
           <span>
             Lock Screen widget
@@ -420,8 +447,8 @@ export function Reminders({ data, update, close, widget }: SettingsProps & { wid
               {last?.changed
                 ? 'Plan changed · Send a fresh copy'
                 : last?.expired
-                  ? 'Refresh custom dates'
-                  : 'Show your current activity on iPhone'}
+                  ? 'Refresh your iPhone plan'
+                  : 'Show activity and phone-free countdown'}
             </small>
           </span>
           <ChevronRight size={17} />
@@ -436,8 +463,20 @@ export function Reminders({ data, update, close, widget }: SettingsProps & { wid
           }}
         />
         <Toggle
+          label="Phone-free countdown"
+          detail="Show the time left beside No phone on Today."
+          checked={countdown.enabled}
+          change={(on) => {
+            try {
+              countdown.set(on)
+            } catch {
+              message('Couldn’t save your countdown preference. Check device storage.')
+            }
+          }}
+        />
+        <Toggle
           label="Device notifications"
-          detail="Send a test now and alert me at activity changes while Daymark is running."
+          detail="Send a test now and alert me when tasks and phone-free windows start while Daymark is running."
           checked={data.notices}
           change={(v) => {
             if (v) {
@@ -458,7 +497,7 @@ export function Reminders({ data, update, close, widget }: SettingsProps & { wid
           iPhone can suspend the app. It can’t pin a banner over other apps or alert at every unlock.
         </p>
         <div className="rule-line" />
-        <h3>Reminders with Daymark closed</h3>
+        <h3>Calendar reminders</h3>
         <p>
           Export the next seven calendar days of walks, focus sprints, phone-free windows and bedtime,
           starting today. Import the .ics file into Calendar and check that event alerts are on.
@@ -512,6 +551,7 @@ export function Insights({
 }) {
   const stats = weekSummary(data, today)
   const { days, trend } = stats
+  const apps = appHistory(data, days)
   const max = Math.max(60, ...days.map((d) => data.usage[d]?.total ?? 0))
   const visible = data.visible[today] || 0
   return (
@@ -588,7 +628,7 @@ export function Insights({
           </p>
         </section>
         <section className="stack panel">
-          <h2>Screen time · Last 7 days</h2>
+          <h2>Logged screen time · Last 7 days</h2>
           <p>
             {trend
               ? (trend.change === 0
@@ -600,7 +640,7 @@ export function Insights({
                 shortDate(trend.previous) +
                 '. '
               : 'From your entries. '}
-            Tap a day to log screen or outdoor time.
+            Tap a day to update your entries.
           </p>
           <div>
             {days.map((day) => {
@@ -622,8 +662,36 @@ export function Insights({
               )
             })}
           </div>
+          {!!apps.length && (
+            <details className="compact-help">
+              <summary>App usage over seven days</summary>
+              {apps.map(({ name, readings }) => {
+                const last = readings.at(-1)!
+                const previous = readings.at(-2)
+                const difference = previous ? last.minutes - previous.minutes : undefined
+                return (
+                  <div key={appNameKey(name)} className="usage-app-trend">
+                    <strong>{name}</strong>
+                    <span>
+                      {readings
+                        .map((item) => shortDate(item.day) + ' · ' + duration(item.minutes))
+                        .join('  /  ')}
+                    </span>
+                    {difference !== undefined && (
+                      <small>
+                        {difference === 0
+                          ? 'Unchanged'
+                          : duration(Math.abs(difference)) + (difference > 0 ? ' more' : ' less')}{' '}
+                        since {shortDate(previous!.day)}
+                      </small>
+                    )}
+                  </div>
+                )
+              })}
+            </details>
+          )}
           <p>
-            Daymark visible today ·{' '}
+            Daymark visible today (estimate) ·{' '}
             {visible < 60000 ? 'Under 1 min' : duration(Math.round(visible / 60000))}
           </p>
           <details className="compact-help">
@@ -642,20 +710,36 @@ export function UsageLog({
   day,
   value,
   outside,
+  recentApps = [],
   save,
   close,
 }: {
   day: string
   value?: Usage
   outside?: number
+  recentApps?: string[]
   save: (usage?: Usage, outside?: number) => void
   close: () => void
 }) {
-  const [total, setTotal] = useState(value ? String(value.total) : '')
-  const [apps, setApps] = useState(value?.apps ?? [])
+  const [hours, setHours] = useState(
+    value && value.total >= 60 ? String(Math.floor(value.total / 60)) : '',
+  )
+  const [minutes, setMinutes] = useState(value ? String(value.total % 60) : '')
+  const total = hours || minutes ? 60 * Number(hours) + Number(minutes) : undefined
+  const [apps, setApps] = useState(() =>
+    (value?.apps ?? []).map((app) => ({ ...app, minutes: String(app.minutes) })),
+  )
   const [outdoor, setOutdoor] = useState(outside == null ? '' : String(outside))
-  const over = apps.reduce((sum, a) => sum + a.minutes, 0) > Number(total)
-  const invalid = over || (!total && (!outdoor || !!apps.length)) || apps.some((a) => !a.name.trim())
+  const over = total !== undefined && apps.reduce((sum, app) => sum + Number(app.minutes), 0) > total
+  const names = apps.map((app) => appNameKey(app.name)).filter(Boolean)
+  const duplicate = new Set(names).size !== names.length
+  const invalid =
+    over ||
+    duplicate ||
+    (total === undefined && (!outdoor || !!apps.length)) ||
+    (total !== undefined && (total < 0 || total > 1440)) ||
+    apps.some((app) => !app.name.trim() || app.minutes === '')
+  const availableApps = recentApps.filter((name) => !names.includes(appNameKey(name))).slice(0, 5)
   return (
     <Modal close={close} title={'Log time · ' + shortDate(day)}>
       <form
@@ -664,7 +748,12 @@ export function UsageLog({
           e.preventDefault()
           if (!invalid)
             save(
-              total ? { total: Number(total), apps } : undefined,
+              total === undefined
+                ? undefined
+                : {
+                    total,
+                    apps: apps.map((app) => ({ name: app.name.trim(), minutes: Number(app.minutes) })),
+                  },
               outdoor ? Number(outdoor) : undefined,
             )
         }}
@@ -681,19 +770,42 @@ export function UsageLog({
             onChange={(e) => setOutdoor(e.target.value)}
           />
         </label>
-        <label>
-          Total screen time in minutes
-          <input
-            type="number"
-            inputMode="numeric"
-            min="0"
-            max="1440"
-            required={!!apps.length}
-            placeholder="Optional"
-            value={total}
-            onChange={(e) => setTotal(e.target.value)}
-          />
-        </label>
+        <fieldset className="pair screen-time-pair">
+          <legend>Total screen time</legend>
+          <label>
+            Hours
+            <input
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="24"
+              placeholder="0"
+              value={hours}
+              onChange={(e) => setHours(e.target.value)}
+            />
+          </label>
+          <label>
+            Minutes
+            <input
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="59"
+              placeholder="0"
+              value={minutes}
+              onChange={(e) => setMinutes(e.target.value)}
+            />
+          </label>
+        </fieldset>
+        {!!availableApps.length && (
+          <div className="chips" role="group" aria-label="Recent app names">
+            {availableApps.map((name) => (
+              <button key={name} type="button" onClick={() => setApps([...apps, { name, minutes: '' }])}>
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
         {apps.map((app, i) => (
           <div className="row app-time" key={i}>
             <label>
@@ -708,16 +820,16 @@ export function UsageLog({
               />
             </label>
             <label>
-              Minutes
+              App minutes
               <input
                 type="number"
                 inputMode="numeric"
                 min="0"
                 max="1440"
-                value={app.minutes || ''}
+                value={app.minutes}
                 required
                 onChange={(e) =>
-                  setApps(apps.map((a, j) => (j === i ? { ...a, minutes: Number(e.target.value) } : a)))
+                  setApps(apps.map((a, j) => (j === i ? { ...a, minutes: e.target.value } : a)))
                 }
               />
             </label>
@@ -734,11 +846,13 @@ export function UsageLog({
         <button
           type="button"
           className="text-button"
-          onClick={() => setApps([...apps, { name: '', minutes: 0 }])}
+          onClick={() => setApps([...apps, { name: '', minutes: '' }])}
         >
           <Plus size={17} />
           Add an app
         </button>
+        {duplicate && <p role="alert">Enter each app once.</p>}
+        {total !== undefined && total > 1440 && <p role="alert">Enter up to 24 hours.</p>}
         {over && (
           <p role="alert">
             App minutes add up to more than your screen time. Check for overlapping entries.

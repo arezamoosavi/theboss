@@ -4,10 +4,10 @@ import {
   Check,
   ChevronRight,
   Clock3,
+  Compass,
   Ellipsis,
   Expand,
   Headphones,
-  LifeBuoy,
   Leaf,
   Wind,
   Minimize2,
@@ -24,6 +24,7 @@ import {
   duration,
   getDay,
   hoursFor,
+  isDecision,
   longDate,
   minutes,
   quick,
@@ -38,8 +39,11 @@ import { hasAudio, mixName } from './sound/catalog'
 import { LibraryButton } from './library'
 import { PlanButton, type EditTarget } from './planning'
 import type { EasyMode } from './easy'
+import { isMentorAction } from './mentor'
 import { canUndoRescue } from './rescue'
 import type { Dialog } from './dialogs'
+import { Countdown } from './lockscreen/Countdown'
+import { useCountdown } from './lockscreen/preferences'
 import './today.css'
 
 type Live = ReturnType<typeof current>
@@ -70,7 +74,7 @@ export function Banner({
   close,
   complete,
 }: {
-  complete?: () => void
+  complete?: (id: string) => void
   status: Live
   show: (d: Dialog) => void
   end: () => void
@@ -81,6 +85,12 @@ export function Banner({
 }) {
   // Sound suggestions still follow the time of day independently of the artwork.
   const artwork = status.evening ? 'evening' : 'summit'
+  const countdown = useCountdown().enabled && status.offline
+  const checkable = isDecision(status.session?.source)
+    ? status.session.source
+    : status.activeBlock?.kind !== 'focus'
+      ? status.activeBlock
+      : undefined
   return (
     <section className={'hero ' + artwork + (full ? ' immersive' : '')} aria-label="Current activity">
       <div className="hero-tools">
@@ -111,13 +121,14 @@ export function Banner({
       <div className="hero-content">
         <div className="labels">
           <span className="live-dot" />
-          Right now
+          {!countdown && 'Right now'}
           {status.offline && (
             <span className="badge">
               <SmartphoneOff size={16} />
               No phone
             </span>
           )}
+          {countdown && <Countdown until={status.phoneEnd ?? status.end} />}
         </div>
         <div key={status.title} className="hero-title">
           <h2 className={status.title.length > 20 ? 'long' : ''}>{status.title}</h2>
@@ -128,35 +139,36 @@ export function Banner({
         )}
         <div className="now-controls">
           {full ? <FocusTiming {...status} /> : <LiveTiming {...status} />}
-          {complete && status.activeBlock && status.activeBlock.kind !== 'focus' && (
+          {complete && checkable && (
             <button
               className="glass finish-block"
-              onClick={complete}
+              onClick={() => complete(checkable.id)}
               aria-label={'Complete current activity, ' + status.title}
             >
               <Check size={17} /> Done
             </button>
           )}
         </div>
-        {status.activeBlock?.kind === 'focus' && (
-          <div className="sprint-actions">
-            <button className="sprint-start" onClick={sprint}>
-              <Play size={16} fill="currentColor" /> Start {status.sprintMinutes} min
-            </button>
-            {hasAudio(mixer.mix) && (
-              <button
-                className="sprint-music"
-                aria-pressed={mixer.mix.withSprints}
-                aria-label={'Add sound to focus sprints, ' + mixName(mixer.mix)}
-                onClick={() => mixer.change({ withSprints: !mixer.mix.withSprints })}
-              >
-                <Headphones size={17} />
-                {mixName(mixer.mix)}
-                {mixer.mix.withSprints ? <Check size={14} /> : <Plus size={14} />}
+        {status.activeBlock &&
+          (status.activeBlock.kind === 'focus' || isMentorAction(status.activeBlock)) && (
+            <div className="sprint-actions">
+              <button className="sprint-start" onClick={sprint}>
+                <Play size={16} fill="currentColor" /> Start {status.sprintMinutes} min
               </button>
-            )}
-          </div>
-        )}
+              {status.activeBlock.kind === 'focus' && hasAudio(mixer.mix) && (
+                <button
+                  className="sprint-music"
+                  aria-pressed={mixer.mix.withSprints}
+                  aria-label={'Add sound to focus sprints, ' + mixName(mixer.mix)}
+                  onClick={() => mixer.change({ withSprints: !mixer.mix.withSprints })}
+                >
+                  <Headphones size={17} />
+                  {mixName(mixer.mix)}
+                  {mixer.mix.withSprints ? <Check size={14} /> : <Plus size={14} />}
+                </button>
+              )}
+            </div>
+          )}
         {status.session && (
           <button className="stop glass" onClick={end}>
             <Square size={13} fill="currentColor" />
@@ -222,8 +234,8 @@ export function Today({
   now,
   show,
   dayView,
-  rescue,
-  rescueNote,
+  undoTodayRescue,
+  shortBreak,
   easy,
   edit,
   update,
@@ -240,8 +252,8 @@ export function Today({
   now: Date
   show: (d: Dialog) => void
   dayView: (d: string) => void
-  rescue: (undo: boolean) => void
-  rescueNote: string
+  undoTodayRescue: () => void
+  shortBreak: () => void
   easy: EasyMode
   edit: (target: EditTarget) => void
   update: (d: Partial<Data>) => void
@@ -251,9 +263,12 @@ export function Today({
   const [expandedDay, expand] = useState<string>()
   const day = expandedDay ?? (status.upcoming.length ? status.nextDay : today)
   const undo = canUndoRescue(data, today)
-  const essentials = easy.active
-    ? getDay(easy.view, today).filter((b) => b.end > minutes(now) && !data.done[today]?.includes(b.id))
-    : []
+  const decide = (
+    <button className="text-button decide-entry" onClick={() => show({ name: 'decide' })}>
+      <Compass size={18} /> Help me decide
+    </button>
+  )
+  const essentials = easy.active ? getDay(easy.view, today).filter((b) => b.end > minutes(now)) : []
   const all = !!expandedDay
   const list = all ? getDay(data, day) : status.upcoming.slice(0, 5)
   return (
@@ -264,7 +279,7 @@ export function Today({
           <span>{longDate(today)}</span>
         </div>
         {easy.active ? (
-          <button className="outline plan-button" onClick={() => easy.change('normal')}>
+          <button className="outline plan-button" onClick={() => easy.change()}>
             <Undo2 size={16} /> Exit easy mode
           </button>
         ) : (
@@ -274,12 +289,14 @@ export function Today({
       <div className="today-layout">
         <div className="current-column">
           {data.banner ? (
-            <Banner
-              {...{ status, show, end, mixer, sprint }}
-              complete={() => status.activeBlock && toggle(today, status.activeBlock.id)}
-            />
+            <Banner {...{ status, show, end, mixer, sprint }} complete={(id) => toggle(today, id)} />
           ) : (
             <div className="row panel paused">
+              {status.session && (
+                <strong>
+                  {status.title} · {duration(status.left)} left
+                </strong>
+              )}
               {status.session ? (
                 <button className="text-button" onClick={end}>
                   <Square size={13} fill="currentColor" />
@@ -309,17 +326,10 @@ export function Today({
                   Easy mode<small>Today only</small>
                 </strong>
               </div>
-              {easy.active.open ? (
-                <button className="text-button" onClick={() => easy.change('essentials')}>
-                  Show essentials
-                </button>
-              ) : (
-                essentials.some((b) => !b.pinned && b.id !== status.session?.source?.id) && (
-                  <button className="text-button" onClick={() => easy.change('open')}>
-                    {essentials.some((b) => b.pinned) ? 'Keep pins only' : 'Leave today open'}
-                  </button>
-                )
-              )}
+              <button className="text-button" onClick={() => show({ name: 'mentor' })}>
+                Replan today
+              </button>
+              {decide}
             </div>
           ) : (
             <div className="reset-strip">
@@ -327,46 +337,39 @@ export function Today({
                 className="text-button easy-entry"
                 onClick={() => {
                   expand(undefined)
-                  easy.change('essentials')
+                  show({ name: 'mentor' })
                 }}
               >
                 <Leaf size={17} /> Easy mode
               </button>
-              {(!status.session || undo) && (
-                <button
-                  className="text-button"
-                  onClick={() => {
-                    expand(undefined)
-                    rescue(undo)
-                  }}
-                >
-                  {undo ? (
-                    <>
-                      <Undo2 size={17} /> Undo rescue
-                    </>
-                  ) : (
-                    <>
-                      <LifeBuoy size={17} /> Rescue my day
-                    </>
-                  )}
+              {decide}
+              {undo && (
+                <button className="text-button" onClick={undoTodayRescue}>
+                  <Undo2 size={17} /> Undo rescue
                 </button>
-              )}
-              {(rescueNote || undo) && (
-                <span role="status">
-                  {rescueNote || (data.banner ? 'Pins and bedtime kept' : status.message)}
-                </span>
               )}
             </div>
           )}
+          {!status.activeBlock &&
+            !status.session &&
+            +status.end - +now >= 5 * 60000 &&
+            minutes(now) >= hoursFor(data, today).wake &&
+            minutes(now) < hoursFor(data, today).bed && (
+              <button className="text-button gap-action" onClick={shortBreak}>
+                <Play size={16} /> {status.evening ? 'Read for 5 min' : 'Take a 5 min walk'}
+              </button>
+            )}
         </div>
         {easy.active ? (
           <section className="agenda easy-agenda">
-            <h2>{essentials.length ? 'Today’s essentials' : 'The rest of today is open'}</h2>
+            <h2>{essentials.length ? 'Your easy plan' : 'The rest of today is open'}</h2>
             {essentials.length ? (
               <BlockList
                 blocks={essentials}
+                done={data.done[today]}
                 currentId={status.activeBlock?.id}
                 toggle={(id) => toggle(today, id)}
+                canEdit={(block) => !isMentorAction(block)}
                 edit={(block) => edit({ date: today, block })}
               />
             ) : (

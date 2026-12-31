@@ -296,7 +296,7 @@ export function ClearSchedules({
             Custom dates <strong>{dates}</strong>
           </div>
         </div>
-        {!!data.windows.length && (
+        {(!!data.windows.length || !!Object.keys(data.datedWindows ?? {}).length) && (
           <Toggle label="Also clear phone-free windows" checked={windows} change={include} />
         )}
         <p>Your activity library, preferences and completion stats stay saved.</p>

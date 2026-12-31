@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { dateKey, getDay, hoursFor, minutes, occurs, sprintLimit, type Block, type Data } from './model'
+import { mentorSchema, mentorView, type MentorDay } from './mentor'
 import { markWidgetChange } from './lockscreen/preferences'
 
 const key = 'daymark-easy-day'
@@ -75,7 +76,8 @@ export function easyView(data: Data, now: Date, easy?: EasyDay): Data {
 
 function read() {
   try {
-    return schema.safeParse(JSON.parse(localStorage.getItem(key) ?? 'null')).data
+    const value = JSON.parse(localStorage.getItem(key) ?? 'null')
+    return z.union([mentorSchema, schema]).safeParse(value).data
   } catch {
     return undefined
   }
@@ -97,14 +99,7 @@ export function useEasyDay(data: Data, now: Date, flash: (message: string) => vo
     }
   }, [])
 
-  function change(mode: 'normal' | 'essentials' | 'open') {
-    const next =
-      mode === 'normal'
-        ? undefined
-        : {
-            ...(active ?? chooseEssentials(data, new Date())),
-            open: mode === 'open',
-          }
+  function change(next?: MentorDay | EasyDay) {
     set(next)
     try {
       if (next) localStorage.setItem(key, JSON.stringify(next))
@@ -114,7 +109,13 @@ export function useEasyDay(data: Data, now: Date, flash: (message: string) => vo
       flash('This change only lasts until you reload.')
     }
   }
-  return { active, change, view: easyView(data, now, active) }
+  const mentor = active && 'version' in active ? active : undefined
+  return {
+    active,
+    mentor,
+    change,
+    view: mentor ? mentorView(data, now, mentor) : easyView(data, now, active as EasyDay | undefined),
+  }
 }
 
 export type EasyMode = ReturnType<typeof useEasyDay>

@@ -136,3 +136,30 @@
   border: 1.5px solid var(--paper);
   border-radius: 50%;
 }
+.alert-settings {
+  display: grid;
+  gap: 10px;
+}
+.alert-settings p {
+  font-size: 0.88rem;
+}
+.alert-list {
+  padding: 14px;
+  background: #e8efe7;
+  border-radius: 16px;
+  color: var(--green);
+  font-size: 0.9rem;
+}
+.alert-list div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.alert-list time {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}

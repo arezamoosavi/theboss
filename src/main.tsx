@@ -15,6 +15,7 @@ import {
   current,
   finishTimer,
   getDay,
+  isDecision,
   sprintLimit,
   dateKey,
   duration,
@@ -28,8 +29,11 @@ import { SmartphoneOff } from './shared'
 import { SoundButton, useSound, type Mixer } from './sound/player'
 import { Routines, Week, type EditTarget } from './planning'
 import { Insights, Recovery } from './options'
-import { rescueDay, undoRescue } from './rescue'
+import { undoRescue } from './rescue'
 import { useEasyDay } from './easy'
+import { EasyMentor } from './easy-mentor'
+import { Decide } from './decide'
+import { isMentorAction } from './mentor'
 import { toggleDone } from './insights'
 import { beginTimer, changeWindow, editSchedule } from './commands'
 import { openPlan, type Saved } from './storage'
@@ -89,7 +93,9 @@ function Header({
             onClick={() => show({ name: 'reminders' })}
           >
             <Bell size={21} />
-            {last?.changed && <i className="widget-change" title="Widget plan has changed" />}
+            {(last?.changed || last?.expired) && (
+              <i className="widget-change" title="Refresh your iPhone plan" />
+            )}
           </button>
           <button className="icon-btn" aria-label="Settings" onClick={() => show({ name: 'settings' })}>
             <Gear size={21} />
@@ -150,12 +156,10 @@ function PlannerApp({ initial, offline }: { initial: Saved; offline: ReturnType<
   const [date, select] = useState(today)
   const [dialog, show] = useState<Dialog | null>(null)
   const [info, setInfo] = useState('')
-  const [rescueNote, setRescueNote] = useState('')
 
   const timeout = useRef<number>(0)
   const easy = useEasyDay(data, now, flash)
   const status = current(easy.view, now)
-  useEffect(() => setRescueNote(''), [today, data.dates, status.scheduled?.id, tab])
   const close = () => show(null)
   const update = (patch: Partial<Data>) => setData((d) => ({ ...d, ...patch }))
   const activityId = status.session
@@ -231,7 +235,11 @@ function PlannerApp({ initial, offline }: { initial: Saved; offline: ReturnType<
     window.scrollTo(0, 0)
   }
   function toggle(day: string, id: string) {
-    void setData((d) => toggleDone(d, day, id))
+    const source = status.session?.source
+    const planned =
+      day === today &&
+      (isDecision(source) && source.id === id ? source : easy.mentor?.actions.find((b) => b.id === id))
+    void setData((d) => toggleDone(d, day, id, planned || undefined))
   }
   async function save(t: EditTarget, blocks: Block[] | null) {
     const ok = await setData((d) => editSchedule(d, today, t, blocks))
@@ -253,20 +261,13 @@ function PlannerApp({ initial, offline }: { initial: Saved; offline: ReturnType<
     close()
     flash('Your plan has resumed.')
   }
-  function rescue(undo: boolean) {
-    if (undo) {
-      void setData((d) => undoRescue(d, today))
-      flash('Your original day is back.')
-      return
-    }
-    const result = rescueDay(data, new Date())
-    if (result.data === data) return setRescueNote(result.message)
-    void setData(result.data)
-    window.scrollTo(0, 0)
+  function undoTodayRescue() {
+    void setData((d) => undoRescue(d, today))
+    flash('Your original day is back.')
   }
   function startSession(kind: Kind, n: number, sound: boolean, source?: Block) {
     const now = new Date()
-    const session = beginTimer(data, kind, n, now, source)
+    const session = beginTimer(easy.view, kind, n, now, source)
     if (!session) {
       close()
       flash('Your plan changed. Check the current activity.')
@@ -277,9 +278,19 @@ function PlannerApp({ initial, offline }: { initial: Saved; offline: ReturnType<
     close()
     window.scrollTo(0, 0)
   }
-  const sprint = () => startSession('focus', sprintLimit, data.sound.withSprints, status.activeBlock)
+  const sprint = () => {
+    const source = status.activeBlock
+    if (source) startSession(source.kind, sprintLimit, data.sound.withSprints, source)
+  }
+  const shortBreak = () => {
+    const now = new Date()
+    const live = current(easy.view, now)
+    if (!live.activeBlock && !live.session && +live.end - +now >= 5 * 60000)
+      startSession(live.evening ? 'read' : 'walk', 5, false)
+  }
   const plan = () => show({ name: 'planner' })
   const edit = (target: EditTarget) => {
+    if (target.block && isMentorAction(target.block)) return
     // The short slot on Today is a temporary time limit, never an editor default.
     if (easy.active && target.date === today && target.block) {
       const block = getDay(data, today).find((b) => b.id === target.block!.id)
@@ -327,8 +338,8 @@ function PlannerApp({ initial, offline }: { initial: Saved; offline: ReturnType<
               end,
               mixer,
               sprint,
-              rescue,
-              rescueNote,
+              undoTodayRescue,
+              shortBreak,
               easy,
               edit,
             }}
@@ -360,7 +371,34 @@ function PlannerApp({ initial, offline }: { initial: Saved; offline: ReturnType<
           <Insights data={data} today={today} log={(day) => show({ name: 'log', day })} />
         )}
       </main>
-      {dialog && (
+      {dialog?.name === 'mentor' && (
+        <EasyMentor
+          data={data}
+          existing={easy.mentor}
+          close={close}
+          save={(proposal) => {
+            if (proposal.day !== dateKey(new Date())) {
+              close()
+              flash('A new day has started. Open Easy mode again.')
+              return
+            }
+            easy.change(proposal)
+            close()
+            window.scrollTo(0, 0)
+          }}
+        />
+      )}
+      {dialog?.name === 'decide' && (
+        <Decide
+          data={easy.view}
+          now={now}
+          close={close}
+          start={(block) =>
+            startSession(block.kind, block.end - block.start, data.sound.withSprints, block)
+          }
+        />
+      )}
+      {dialog && dialog.name !== 'mentor' && dialog.name !== 'decide' && (
         <Dialogs
           {...{
             dialog,
@@ -369,7 +407,11 @@ function PlannerApp({ initial, offline }: { initial: Saved; offline: ReturnType<
             close,
             data,
             setData,
-            replace,
+            replace: async (plan, selective) => {
+              const restored = await replace(plan, selective)
+              if (restored && !selective) easy.change()
+              return restored
+            },
             update,
             offlineStatus: offline.updateReady
               ? 'Update ready. Finish editing and stop any session or audio to update.'

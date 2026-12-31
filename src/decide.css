@@ -1,0 +1,108 @@
+.decision.stack {
+  gap: 14px;
+}
+.decision h3 {
+  text-wrap: balance;
+  font-size: 1.22rem;
+}
+.decision h3:focus {
+  outline: 0;
+}
+.decision .row {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.decision button {
+  overflow-wrap: anywhere;
+}
+.decision-add {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.decision-add .icon-btn {
+  background: var(--green);
+  color: white;
+}
+.decision-add input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.decision-chips button {
+  padding: 6px 12px;
+  min-height: 42px;
+  background: white;
+  border-color: #d6ddd7;
+  gap: 4px;
+  font-size: 0.88rem;
+}
+.decision-chips button[aria-pressed='true'] {
+  background: var(--green);
+  color: white;
+  border-color: var(--green);
+}
+.decision details + details {
+  margin-top: -7px;
+}
+.decision summary {
+  font-size: 0.9rem;
+  font-weight: 630;
+  color: var(--green);
+  padding-block: 8px;
+}
+.decision .decision-budget {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.decision-budget select {
+  width: auto;
+  min-width: 8.5rem;
+}
+.decision-answers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.decision-answers button {
+  justify-content: space-between;
+  text-align: left;
+  border-radius: 16px;
+  padding: 11px 16px;
+  min-height: 50px;
+}
+.decision-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 19px;
+  gap: 10px;
+  border-radius: 18px;
+  background: #e7efe8;
+}
+.decision-result .activity-icon {
+  background: #fff;
+  color: var(--green);
+}
+.decision-result h3 {
+  font-size: 1.52rem;
+}
+.decision-result p {
+  color: #35544c;
+}
+.decision-result .flex {
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.87rem;
+  font-weight: 620;
+  color: var(--green);
+}
+@media (max-width: 365px) {
+  .decision .modal-actions .primary {
+    padding-inline: 12px;
+    font-size: 0.86rem;
+  }
+}

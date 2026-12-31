@@ -28,7 +28,7 @@ const start = z.int().min(0).max(1439)
 const end = z.int().min(1).max(1440)
 const name = z.string().trim().min(1).max(50)
 const kind = z.enum(Object.keys(habits) as Kind[])
-const blockSchema = z
+export const blockSchema = z
   .strictObject({
     id,
     kind,
@@ -70,7 +70,7 @@ const daySchema = z
       bs.every((b, i) => !i || bs[i - 1].end <= b.start) &&
       new Set(bs.map((b) => b.id)).size === bs.length,
   )
-const windowSchema = z
+export const windowSchema = z
   .strictObject({
     id,
     title: name,
@@ -85,6 +85,43 @@ const daysSchema = z
   .array(z.int().min(0).max(6))
   .max(7)
   .refine((days) => new Set(days).size === days.length)
+const placeChoice = z.enum(['Home', 'Café', 'Outside'])
+const activitySettings = {
+  time: start.nullable(),
+  length: z.int().min(1).max(1440),
+  location: placeChoice.optional(),
+}
+export const plannedActivitySchema = z.strictObject({
+  id: z.string().min(1).max(80),
+  kind,
+  title: name,
+  message: z.string().max(120),
+  offline: z.boolean(),
+  days: daysSchema,
+  ...activitySettings,
+  preferred: start.optional(),
+  overrides: z
+    .array(
+      z
+        .strictObject({
+          time: activitySettings.time.optional(),
+          length: activitySettings.length.optional(),
+          location: activitySettings.location,
+        })
+        .nullable(),
+    )
+    .length(7),
+})
+export type PlannedActivity = z.infer<typeof plannedActivitySchema>
+export const weeklySetupSchema = z
+  .array(plannedActivitySchema)
+  .refine((activities) => new Set(activities.map((item) => item.id)).size === activities.length)
+export const datedWindowsSchema = z.record(z.iso.date(), z.array(windowSchema))
+export const plannerRecord = z.strictObject({
+  schema: z.literal(1),
+  weeklySetup: weeklySetupSchema.optional(),
+  datedWindows: datedWindowsSchema.optional(),
+})
 const weekSchema = z.strictObject({
   gym: z
     .strictObject({
@@ -169,6 +206,8 @@ export const dataSchema = z.strictObject({
   routine: z.array(daySchema).length(7),
   dates: z.record(z.iso.date(), daySchema),
   windows: z.array(windowSchema),
+  weeklySetup: weeklySetupSchema.optional(),
+  datedWindows: datedWindowsSchema.optional(),
   done: z.record(z.iso.date(), z.array(id)),
   session: quickSchema.nullable(),
   completed: z
@@ -259,7 +298,11 @@ export function getDay(data: Data, day: string) {
     )
       continue
     // A stable split identity keeps the second half checkable after reload.
-    blocks = place(blocks, block, rule.splitId)
+    blocks = place(
+      blocks.filter((b) => !b.id.startsWith('planned-') || !overlaps(b, block)),
+      block,
+      rule.splitId,
+    )
   }
   return blocks
 }
@@ -397,20 +440,30 @@ export function isActive(w: WindowRule, day: string, m: number) {
   if (w.start < w.end) return w.days.includes(i) && m >= w.start && m < w.end
   return (w.days.includes(i) && m >= w.start) || (w.days.includes((i + 6) % 7) && m < w.end)
 }
-// End of the uninterrupted phone-free interval, in minutes from this
-// midnight. Include touching windows and the previous night's spillover.
-export function quietUntil(data: Data, day: string, minute: number) {
-  const intervals = data.windows
-    .filter((w) => w.enabled)
-    .flatMap((w) =>
-      [-1, 0, 1]
-        .filter((i) => w.days.includes((weekday(day) + i + 7) % 7))
-        .map((i) => ({
-          start: w.start + i * 1440,
-          end: w.end + (i + Number(w.end < w.start)) * 1440,
-        })),
-    )
-  let end = minute
+export function windowsStarting(data: Data, day: string) {
+  return (data.datedWindows?.[day] ?? data.windows).filter(
+    (w) => w.enabled && w.days.includes(weekday(day)),
+  )
+}
+
+export function activePhoneWindows(data: Data, day: string, minute: number) {
+  return [
+    ...windowsStarting(data, shift(day, -1)).filter((w) => w.end < w.start && minute < w.end),
+    ...windowsStarting(data, day).filter(
+      (w) => minute >= w.start && (w.end < w.start || minute < w.end),
+    ),
+  ]
+}
+
+// Include touching windows and the previous night's spillover.
+export function quietUntil(data: Data, day: string, minute: number, activityEnd = minute) {
+  const intervals = [-1, 0, 1, 2].flatMap((offset) =>
+    windowsStarting(data, shift(day, offset)).map((w) => ({
+      start: w.start + offset * 1440,
+      end: w.end + (offset + Number(w.end < w.start)) * 1440,
+    })),
+  )
+  let end = activityEnd
   for (const w of intervals.sort((a, b) => a.start - b.start)) {
     if (w.start > end) break
     end = Math.max(end, w.end)
@@ -419,7 +472,7 @@ export function quietUntil(data: Data, day: string, minute: number) {
 }
 // A checkmark refers to a particular version of the day's blocks. Freeze that
 // version (including its sleep hours) before replacing the template it uses.
-function withHistory(data: Data, before: string, weekdayIndex?: number) {
+export function withHistory(data: Data, before: string, weekdayIndex?: number) {
   const dates = { ...data.dates },
     hours = { ...data.hours }
   for (const [day, ids] of Object.entries(data.done)) {
@@ -474,7 +527,7 @@ function keepBlocks(base: Block[], kept: Block[]) {
   )
   return kept.reduce((rows, block) => place(rows, block), rest)
 }
-function omitDefaults(data: Data, key: string, blocks: Block[]) {
+export function omitDefaults(data: Data, key: string, blocks: Block[]) {
   const hidden = data.omissions?.[key]
   return !hidden?.length
     ? blocks
@@ -565,6 +618,9 @@ export function bedtime(data: Data, day: string) {
 }
 export type Scene = 'evening' | 'summit' | 'dawn' | 'coast' | 'sunset'
 export const sprintLimit = 25
+export function isDecision(block?: Block): block is Block & { id: `choice-${string}` } {
+  return !!block?.id.startsWith('choice-')
+}
 export function startTimer(kind: Kind, length: number, now: Date, source?: Block): Session | null {
   const start = +now
   const stop = start + (source ? Math.min(length, sprintLimit) : length) * 60000
@@ -606,7 +662,11 @@ export function reconcileTimer(data: Data, now: Date): Data {
   let end = s.end
   if (source) {
     const day = dateKey(now)
-    const b = getDay(data, day).find((b) => b.id === s.source!.id)
+    const b =
+      getDay(data, day).find((b) => b.id === s.source!.id) ??
+      ((source.id.startsWith('mentor-') || isDecision(source)) && dateKey(new Date(s.start)) === day
+        ? source
+        : undefined)
     const m = minutes(now)
     if (!b || b.kind !== s.kind || b.start > m || b.end <= m || data.done[day]?.includes(b.id))
       return { ...data, session: null }
@@ -630,7 +690,7 @@ export function current(data: Data, now: Date) {
   const day = dateKey(now),
     m = minutes(now),
     blocks = getDay(data, day)
-  const activeWindows = data.windows.filter((w) => isActive(w, day, m))
+  const activeWindows = activePhoneWindows(data, day, m)
   const session =
     data.session && data.session.start <= +now && +now < data.session.end ? data.session : null
   const scheduled = blocks.find((b) => b.start <= m && m < b.end)
@@ -681,6 +741,18 @@ export function current(data: Data, now: Date) {
       end = new Date(Math.min(+end, +quietEnd!))
     }
   }
+  // A sprint can end before its phone-free activity. Keep second precision for
+  // ad-hoc timers, extending them only when a phone rule runs longer.
+  let phoneDeadline = quietEnd
+  if (offline) {
+    const until =
+      session?.source && session.source.id === scheduled?.id
+        ? atOccurrence(day, scheduled.end, now)
+        : end
+    const minute = minutes(until) + (dateKey(until) === day ? 0 : 1440)
+    const through = quietUntil(data, day, m, minute)
+    phoneDeadline = through > minute ? atOccurrence(day, through, now) : until
+  }
   const left = Math.max(1, Math.ceil((+end - +now) / 60000))
   const progress = Math.max(0, Math.min(1, (+now - +start) / Math.max(1, +end - +start)))
   const activeBlock = !session && !done ? scheduled : undefined
@@ -718,7 +790,7 @@ export function current(data: Data, now: Date) {
     session,
     scheduled,
     activeWindows,
-    phoneEnd: !offline && quietEnd && +quietEnd !== +end && title !== 'No phone' ? quietEnd : undefined,
+    phoneEnd: phoneDeadline && +phoneDeadline !== +end ? phoneDeadline : undefined,
     offline: offline || !!window,
   }
 }

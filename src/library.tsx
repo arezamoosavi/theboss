@@ -31,7 +31,7 @@ import { DayPicker, icons, Modal, Times, Toggle } from './shared'
 import type { EditTarget } from './planning'
 
 type Entry = Omit<SavedIdea, 'id'> & { Icon: LucideIcon; id?: string }
-const suggestions: Entry[] = ideas.map(([title, category, Icon, kind, start, length, message]) => ({
+export const suggestions: Entry[] = ideas.map(([title, category, Icon, kind, start, length, message]) => ({
   title,
   category,
   Icon,

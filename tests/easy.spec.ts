@@ -4,67 +4,86 @@ import AxeBuilder from '@axe-core/playwright'
 const click = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
 const saved = (p: Page) => p.evaluate(() => JSON.parse(localStorage.getItem('daymark-v2')!).plan)
 const agenda = (p: Page) => p.locator('.agenda .block-main')
+
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2027-01-01T11:00:00+01:00'))
   await page.goto('/')
   await page.waitForFunction(() => !!localStorage.getItem('daymark-v2'))
 })
 
-test('one tap gives today three essentials, open time and a reversible switch without a plan edit', async ({
+test('the mentor builds a temporary day, starts a focus timer and keeps completion credit', async ({
   page,
 }) => {
   const before = await saved(page)
   await click(page, 'Easy mode')
-  await expect(page.locator('.hero')).toContainText('25 min left')
-  await expect(agenda(page)).toHaveCount(3)
-  await expect(agenda(page).nth(1)).toContainText('15 min')
-  await expect(agenda(page).nth(2)).toContainText('Go to the gym')
-  await expect(page.getByText('Quick start')).toHaveCount(0)
-  await click(page, 'Week')
-  await expect(page.locator('.block-main')).toHaveCount(3)
-  await page.locator('.block-main').first().click()
-  await expect(page.getByLabel('Starts', { exact: true })).toHaveValue('10:30')
-  await expect(page.getByLabel('Ends', { exact: true })).toHaveValue('12:00')
-  await click(page, 'Close dialog')
-  await click(page, 'Edit full day')
-  await expect(page.locator('.block-main')).toHaveCount(before.routine[4].length)
-  await click(page, 'Today')
-  await click(page, 'Leave today open')
+  await expect(page.getByText('What needs to stay today?')).toBeVisible()
+  await click(page, 'Continue')
+  await click(page, 'Okay')
+  await click(page, 'Finish something')
+  await click(page, 'Use this plan')
+  await expect(page.locator('.hero h2')).toHaveText('Do one small task')
+  await click(page, 'Start 25 min')
   await page.reload()
-  await expect(page.locator('.hero h2')).toHaveText('Free time')
-  await expect(agenda(page)).toHaveCount(0)
-  await expect(page.getByText('The rest of today is open')).toBeVisible()
-  await click(page, 'Show essentials')
-  await expect(agenda(page)).toHaveCount(3)
+  await expect(page.locator('.hero h2')).toHaveText('Do one small task')
+  await click(page, 'End session')
+  await click(page, 'Complete Do one small task')
   await click(page, 'Exit easy mode')
-  await expect(page.locator('.hero')).toContainText('1 hr left')
-  await expect(page.getByText('Quick start')).toBeVisible()
+  await expect(page.locator('.hero h2')).toHaveText('Focus sprint')
   const after = await saved(page)
   expect(after.dates).toEqual(before.dates)
   expect(after.routine).toEqual(before.routine)
+  expect(Object.values(after.completed['2027-01-01'])).toContainEqual({ kind: 'focus', offline: true })
   expect(await page.evaluate(() => localStorage.getItem('daymark-previous'))).toBeNull()
 })
 
-test('easy mode keeps completions through reload and expires at local midnight', async ({ page }) => {
+test('easy mode keeps a completed walk checked and suggests a different action when replanning', async ({
+  page,
+}) => {
+  const planMovement = async () => {
+    await click(page, 'Continue')
+    await click(page, 'Low')
+    await click(page, 'Get moving')
+    await click(page, 'Use this plan')
+  }
   await click(page, 'Easy mode')
-  await click(page, 'Complete Focus sprint')
-  await expect(agenda(page)).toHaveCount(2)
+  await planMovement()
+  await click(page, 'Complete Step outside')
+  const completedWalk = page
+    .locator('.easy-agenda .block-item.checked')
+    .getByRole('button', { name: 'Undo completion of Step outside', exact: true })
+  await expect(completedWalk).toBeVisible()
   await page.reload()
-  await expect(agenda(page)).toHaveCount(2)
-  await expect(page.locator('.hero h2')).toHaveText('Free time')
-  await click(page, 'Exit easy mode')
-  await click(page, 'View full day')
-  await expect(page.getByRole('button', { name: 'Undo completion of Focus sprint' })).toBeVisible()
+  await expect(completedWalk).toBeVisible()
+  await click(page, 'Replan today')
+  await planMovement()
+  await expect(page.locator('.hero h2')).toHaveText('Do one small task')
+  await expect(agenda(page).filter({ hasText: 'Step outside' })).toHaveCount(0)
+})
+
+test('guided easy mode still gives an action on an empty day and expires at midnight', async ({
+  page,
+}) => {
+  await click(page, 'Routines')
+  await click(page, 'Clear all schedules')
+  await click(page, 'Confirm clear')
+  await click(page, 'Today')
   await click(page, 'Easy mode')
-  await click(page, 'Leave today open')
+  await expect(page.getByText('There are no remaining commitments.')).toBeVisible()
+  await click(page, 'Continue')
+  await click(page, 'Low')
+  await click(page, 'Get moving')
+  await click(page, 'Use this plan')
+  await expect(agenda(page)).toHaveCount(1)
+  await expect(agenda(page).first()).toContainText('Step outside')
+  await page.reload()
+  await expect(agenda(page).first()).toContainText('Step outside')
   await page.clock.setFixedTime(new Date('2027-01-02T00:01:00+01:00'))
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(page.getByRole('button', { name: 'Easy mode', exact: true })).toBeVisible()
   await expect(page.getByText('Quick start')).toBeVisible()
-  await expect(agenda(page).first()).toContainText('Morning walk')
 })
 
-test('easy mode works with pins, larger text, a hidden banner and a narrow phone', async ({
+test('easy mode keeps pins and works with larger text, a hidden banner and a narrow phone', async ({
   page,
   browserName,
 }) => {
@@ -81,7 +100,11 @@ test('easy mode works with pins, larger text, a hidden banner and a narrow phone
   await page.getByRole('switch', { name: 'Larger text' }).click()
   await click(page, 'Close dialog')
   await click(page, 'Easy mode')
-  await click(page, 'Keep pins only')
+  await expect(page.getByText(/Lunch outside · Kept/)).toBeVisible()
+  await page.getByRole('switch', { name: /Dinner/ }).click()
+  await click(page, 'Decide for me')
+  await click(page, 'Leave today open')
+  await click(page, 'Use this plan')
   await expect(agenda(page)).toHaveCount(1)
   await expect(agenda(page).first()).toContainText('Lunch outside')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)

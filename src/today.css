@@ -44,6 +44,40 @@
   font-weight: 620;
   font-size: 0.92rem;
 }
+.phone-countdown {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  font-size: 0.94rem;
+  text-shadow: 0 1px 5px #061918;
+  color: #ffdda9;
+}
+.labels:has(.phone-countdown) {
+  background: #0c2628ce;
+  padding: 3px 13px 3px 9px;
+  border: 1px solid #fff3;
+  border-radius: 30px;
+}
+.labels:has(.phone-countdown) .badge {
+  margin: 0;
+  border: 0;
+  background: none;
+  padding-inline: 3px;
+  backdrop-filter: none;
+}
+.paused strong {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+.current-column .reset-strip .decide-entry {
+  padding-inline: 8px;
+}
+@media (max-width: 370px) {
+  .current-column .reset-strip button {
+    font-size: 0.87rem;
+    padding-inline: 8px;
+    gap: 5px;
+  }
+}
 .hero .sprint-music[aria-pressed='false'] {
   background: #e2fff00e;
   box-shadow: inset 0 0 0 1px #e2fff04a;

@@ -16,11 +16,16 @@ const path = 'library/daymark-widget-1.json'
 // its schedule resolver, formatting, file handling, validation or menu logic.
 function phone() {
   const storage = new Map<string, string>()
+  const pending = new Map<string, { title: string; body: string; at: number }>()
+  const permissions = { allowed: true }
   return {
     storage,
+    pending,
+    permissions,
     async run(date: Date, mode: 'widget' | 'inline' | 'share' | 'app', choices: number[] = []) {
       const labels: string[] = []
       const prompts: string[] = []
+      const countdowns: number[] = []
       let widget: any
       const config = {
         runsInWidget: mode === 'widget' || mode === 'inline',
@@ -30,6 +35,9 @@ function phone() {
       class MockWidget {
         setPadding() {}
         addSpacer() {}
+        addDate(date: Date) {
+          return { applyTimerStyle: () => countdowns.push(+date) }
+        }
         addText(value: string) {
           labels.push(value)
           return {}
@@ -64,6 +72,25 @@ function phone() {
           },
         },
         ListWidget: MockWidget,
+        Notification: class {
+          identifier = ''
+          title = ''
+          body = ''
+          at = 0
+          setTriggerDate(date: Date) {
+            this.at = +date
+          }
+          async schedule() {
+            if (!permissions.allowed) throw Error()
+            pending.set(this.identifier, { at: this.at, title: this.title, body: this.body })
+          }
+          static async allPending() {
+            return [...pending.keys()].map((identifier) => ({ identifier }))
+          }
+          static async removePending(ids: string[]) {
+            for (const id of ids) pending.delete(id)
+          }
+        },
         Font: new Proxy({}, { get: () => () => null }),
         Alert: class {
           title = ''
@@ -76,7 +103,7 @@ function phone() {
         },
       }
       const api = await runInNewContext('(async()=>{' + code + '\nreturn {stateAt,readPlan}})()', host)
-      return { labels, prompts, widget, ...api }
+      return { labels, prompts, widget, countdowns, ...api }
     },
   }
 }
@@ -208,4 +235,168 @@ test('separate phone and activity deadlines stay accurate across adjoining windo
   assert.equal(+result.widget.refreshAfterDate, +at(day, 945))
   assert.equal((await device.run(at(day, 945), 'widget')).labels[1], 'Until 17:00')
   assert.throws(() => result.readPlan(json.replace('"phoneUntil":"15:45"', '"phoneUntil":"25:45"')))
+})
+
+test('alerts are opt-in, deduplicated and omit completed tasks, private window names and cues', () => {
+  const data = initialData()
+  const now = at(day, 660)
+  const call = makeBlock('work', 690, 780, 'Make the call', 'A private cue')
+  const done = makeBlock('walk', 800, 840)
+  data.dates[day] = [makeBlock('work', 600, 660), call, done]
+  data.done[day] = [done.id]
+  data.windows = [
+    { id: 'one', title: 'Private window', enabled: true, start: 690, end: 710, days: [3] },
+    { id: 'two', title: 'Private window', enabled: true, start: 710, end: 720, days: [3] },
+    { id: 'three', title: 'Private window', enabled: true, start: 820, end: 850, days: [3] },
+    { id: 'off', title: 'Disabled', enabled: false, start: 880, end: 900, days: [3] },
+  ]
+  const plan = (alerts: 'off' | 'both' | 'tasks' | 'windows') =>
+    widgetPlan(data, now, false, { alerts, countdown: false })
+  assert.equal(plan('off').alerts, undefined)
+  const first = {
+    at: +at(day, 690),
+    end: +at(day, 780),
+    title: 'Make the call',
+    phoneEnd: +at(day, 720),
+  }
+  const second = {
+    at: +at(day, 820),
+    end: +at(day, 850),
+    title: 'Phone-free time',
+    phoneEnd: +at(day, 850),
+  }
+  assert.deepEqual(
+    plan('both').alerts!.filter((a) => a.at < +at(day, 1440)),
+    [first, second],
+  )
+  assert.deepEqual(
+    plan('tasks').alerts!.filter((a) => a.at < +at(day, 1440)),
+    [first],
+  )
+  assert.deepEqual(plan('windows').alerts, [
+    { ...first, title: 'Phone-free time', end: first.phoneEnd },
+    second,
+  ])
+  assert.doesNotMatch(JSON.stringify(plan('both').alerts), /Private window|private cue/i)
+})
+
+test('Scriptable replaces only its local alerts, preserves unrelated notifications, and supports cancellation', async () => {
+  const device = phone()
+  const now = at(day, 660)
+  const data = initialData()
+  data.windows = [{ id: 'one', title: 'Private', enabled: true, start: 700, end: 730, days: [3] }]
+  const setFile = (alerts: 'windows' | 'off' = 'windows') => {
+    const plan = widgetPlan(data, now, false, { alerts, countdown: true })
+    device.storage.set('/import file.txt', JSON.stringify(plan))
+  }
+  device.pending.set('other', { at: +at(day, 700), title: 'Unrelated', body: '' })
+  setFile()
+  await device.run(now, 'share', [-1])
+  assert.equal(device.pending.size, 1)
+  await device.run(now, 'share', [0])
+  assert.deepEqual([...device.pending.values()][1], {
+    at: +at(day, 700),
+    title: 'Phone-free time',
+    body: 'Phone-free until 12:10.',
+  })
+  await device.run(now, 'share', [0])
+  assert.equal(device.pending.size, 2)
+  data.windows[0].start = 715
+  setFile()
+  await device.run(now, 'share', [0])
+  assert.deepEqual(
+    [...device.pending.values()].map((a) => a.at),
+    [+at(day, 700), +at(day, 715)],
+  )
+  await device.run(now, 'app', [3])
+  assert.deepEqual([...device.pending.keys()], ['other'])
+  assert.ok(device.storage.has(path))
+  await device.run(now, 'share', [0])
+  setFile('off')
+  await device.run(now, 'share', [0])
+  assert.deepEqual([...device.pending.keys()], ['other'])
+  setFile()
+  await device.run(now, 'share', [0])
+  await device.run(now, 'app', [2, 0])
+  assert.deepEqual([...device.pending.keys()], ['other'])
+  assert.ok(!device.storage.has(path))
+})
+
+test('Scriptable handles limited slots, late imports, invalid input and a failed permission request', async () => {
+  const device = phone()
+  const now = at(day, 400)
+  const later = at(day, 660)
+  const plan = widgetPlan(initialData(), now, false, { alerts: 'both', countdown: true })
+  const items = plan.alerts!
+  assert.ok(items.length > 60)
+  device.storage.set('/import file.txt', JSON.stringify(plan))
+  device.pending.set('other', { at: +at(day, 720), title: 'Other', body: '' })
+  device.permissions.allowed = false
+  const result = await device.run(later, 'share', [0])
+  assert.equal(result.prompts[1], 'Check Daymark alerts')
+  assert.equal(device.pending.size, 1)
+  device.permissions.allowed = true
+  await device.run(later, 'app', [4])
+  assert.equal(device.pending.size, 60)
+  assert.deepEqual(
+    [...device.pending.values()].slice(1).map((a) => a.at),
+    items
+      .filter((a) => a.at > +later)
+      .slice(0, 59)
+      .map((a) => a.at),
+  )
+  for (const bad of [
+    [items[1], items[0]],
+    [{ ...items[0], end: now.getTime() }],
+    [{ ...items[0], title: 3 }],
+  ]) {
+    device.storage.set('/import file.txt', JSON.stringify({ ...plan, alerts: bad }))
+    const cancelled = await device.run(later, 'share', [0])
+    assert.match(cancelled.prompts[0], /Couldn’t open/)
+    assert.equal(device.pending.size, 60)
+  }
+})
+
+test('the countdown uses the real phone deadline through midnight and for sub-minute timer starts', async () => {
+  const device = phone()
+  const data = initialData()
+  const time = at(day, 1270)
+  const plan = widgetPlan(data, time, false, { alerts: 'windows', countdown: true })
+  device.storage.set(path, JSON.stringify(plan))
+  const expected = +at(shift(day, 1), 510)
+  assert.deepEqual((await device.run(time, 'widget')).countdowns, [expected])
+  assert.deepEqual((await device.run(at(day, 1470), 'widget')).countdowns, [expected])
+  const now = new Date(+at(day, 670) + 37000)
+  data.session = startTimer('walk', 5, now)
+  const live = current(data, now)
+  assert.equal(live.phoneEnd, undefined)
+  device.storage.set(
+    path,
+    JSON.stringify(widgetPlan(data, now, false, { alerts: 'off', countdown: true })),
+  )
+  assert.deepEqual((await device.run(now, 'widget')).countdowns, [+now + 300000])
+  const focus = current({ ...data, session: null }, now).activeBlock!
+  data.session = startTimer('focus', 5, now, focus)
+  assert.equal(+current(data, now).phoneEnd!, +at(day, focus.end))
+})
+
+test('alerts resolve a spring gap once, and merge overnight starts across the local clock change', () => {
+  const data = initialData()
+  const sunday = '2026-03-29'
+  const saturday = shift(sunday, -1)
+  const now = at(saturday, 1200)
+  data.dates[saturday] = []
+  data.windows = [
+    { id: 'late', title: 'Late', enabled: true, start: 1300, end: 90, days: [5] },
+    { id: 'early', title: 'Early', enabled: true, start: 90, end: 190, days: [6] },
+  ]
+  data.dates[sunday] = [makeBlock('custom', 145, 175, 'Skipped'), makeBlock('work', 175, 220, 'Wake')]
+  const plan = widgetPlan(data, now, false, { alerts: 'both', countdown: true })
+  const morning = plan.alerts!.filter((a) => a.at >= +at(saturday, 1300) && a.at < +at(sunday, 300))
+  assert.equal(morning[0].end, +at(sunday, 190))
+  if (at(sunday, 0).getTimezoneOffset() !== at(sunday, 240).getTimezoneOffset()) {
+    assert.equal(morning.length, 2)
+    assert.equal(morning[1].at, +at(sunday, 180))
+    assert.equal(morning[1].title, 'Wake')
+  }
 })

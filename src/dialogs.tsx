@@ -19,16 +19,22 @@ import { closeNotice, type useDevice } from './device'
 import { Modal, SmartphoneOff, Toggle } from './shared'
 import { SoundPanel, type Mixer } from './sound/player'
 import { hasAudio, mixName } from './sound/catalog'
-import { BlockEditor, Planner, WindowEditor, type EditTarget } from './planning'
+import { BlockEditor, WindowEditor, type EditTarget } from './planning'
+import { isMentorAction } from './mentor'
+import { Planner } from './week-planner'
 import { Reminders, Settings, UsageLog } from './options'
 import { ActivityLibrary } from './library'
 import type { LibraryEdits } from './idea-editor'
 import { ClearSchedules, DeleteActivity, SelectTasks } from './delete'
 import { addActivity, clearSchedules, deleteActivity, removeSelected, type TaskDay } from './recurrence'
+import { recentAppNames } from './insights'
 import { WidgetSetup } from './lockscreen/WidgetSetup'
 
 export type Dialog =
-  | { name: 'planner' | 'settings' | 'reminders' | 'widget' | 'status' | 'expand' | 'sound' | 'clear' }
+  | { name: 'mentor' }
+  | { name: 'decide' }
+  | { name: 'widget'; alerts?: boolean }
+  | { name: 'planner' | 'settings' | 'reminders' | 'status' | 'expand' | 'sound' | 'clear' }
   | { name: 'select-tasks'; day: TaskDay }
   | { name: 'window'; entry?: WindowRule }
   | { name: 'log'; day: string }
@@ -179,9 +185,15 @@ export function Dialogs({
       )}
       {dialog.name === 'sound' && <SoundPanel mixer={mixer} scene={status.scene} close={close} />}
       {dialog.name === 'reminders' && (
-        <Reminders {...settingsProps} data={liveData} widget={() => show({ name: 'widget' })} />
+        <Reminders
+          {...settingsProps}
+          data={liveData}
+          widget={(alerts) => show({ name: 'widget', alerts })}
+        />
       )}
-      {dialog.name === 'widget' && <WidgetSetup data={liveData} close={close} />}
+      {dialog.name === 'widget' && (
+        <WidgetSetup data={liveData} close={close} alertsFirst={dialog.alerts} />
+      )}
       {dialog.name === 'planner' && (
         <Planner
           data={data}
@@ -269,6 +281,7 @@ export function Dialogs({
           day={dialog.day}
           value={data.usage[dialog.day]}
           outside={data.outside?.[dialog.day]}
+          recentApps={recentAppNames(data)}
           save={(u, minutesOutside) => {
             const usage = { ...data.usage }
             const outside = { ...data.outside }
@@ -313,13 +326,15 @@ export function Dialogs({
             ) : (
               status.scheduled && (
                 <>
-                  <button
-                    className="outline"
-                    onClick={() => edit({ date: today, block: status.scheduled })}
-                  >
-                    <Pencil size={17} />
-                    Edit block
-                  </button>
+                  {!isMentorAction(status.scheduled) && (
+                    <button
+                      className="outline"
+                      onClick={() => edit({ date: today, block: status.scheduled })}
+                    >
+                      <Pencil size={17} />
+                      Edit block
+                    </button>
+                  )}
                   <button
                     className="outline"
                     onClick={() => {
